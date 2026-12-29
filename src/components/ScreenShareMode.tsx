@@ -196,7 +196,7 @@ function LocalShareStage({
           aria-label={localControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
           title={localControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
         >
-          {localControlsLocked ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
+          {localControlsLocked ? <Lock size={20} aria-hidden="true" /> : <LockOpen size={20} aria-hidden="true" />}
         </button>
       )}
 
@@ -427,7 +427,7 @@ function RemoteShareStage({
           aria-label={remoteControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
           title={remoteControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
         >
-          {remoteControlsLocked ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
+          {remoteControlsLocked ? <Lock size={20} aria-hidden="true" /> : <LockOpen size={20} aria-hidden="true" />}
         </button>
       )}
 

@@ -471,7 +471,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
             aria-label={watchControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
             title={watchControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
           >
-            {watchControlsLocked ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
+            {watchControlsLocked ? <Lock size={20} aria-hidden="true" /> : <LockOpen size={20} aria-hidden="true" />}
           </button>
         )}
         <div className="player-frame">

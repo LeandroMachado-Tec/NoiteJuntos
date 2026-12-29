@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface ControlsVisibility {
+  /** Controles embaixo (volume, tela cheia, etc.) */
   visible: boolean;
+  /** Está trancado? Quando true, controles embaixo somem. */
   locked: boolean;
+  /** O cadeado no canto esquerdo está visível? */
+  lockVisible: boolean;
   show: () => void;
   hide: () => void;
   toggleLock: () => void;
@@ -11,17 +15,18 @@ export interface ControlsVisibility {
 }
 
 /**
- * Gerencia auto-hide de controles em tela cheia.
+ * Gerencia auto-hide de controles e cadeado de travamento em tela cheia.
  *
- * - Após `autoHideMs` (padrão 3s) sem interação, os controles somem —
- *   a menos que estejam trancados (`locked`).
- * - Qualquer toque/clique na tela re-exibe e reinicia o timer.
- * - Ao trancar, os controles nunca somem sozinhos; ao destravar,
- *   o timer é retomado.
+ * - Após `autoHideMs` (padrão 2s) sem interação, o cadeado some e, se não
+ *   estiver trancado, os controles embaixo também somem.
+ * - Qualquer toque na tela re-exibe o cadeado e reinicia o timer.
+ * - Trancando: controles embaixo somem, cadeado fica (por 2s).
+ * - Destrancando: controles embaixo voltam, cadeado fica (por 2s).
  */
-export function useControlsVisibility(autoHideMs = 3000): ControlsVisibility {
+export function useControlsVisibility(autoHideMs = 2000): ControlsVisibility {
   const [visible, setVisible] = useState(true);
   const [locked, setLocked] = useState(false);
+  const [lockVisible, setLockVisible] = useState(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clear = useCallback(() => {
@@ -33,29 +38,37 @@ export function useControlsVisibility(autoHideMs = 3000): ControlsVisibility {
 
   const schedule = useCallback(() => {
     clear();
-    if (locked || !visible) return;
-    timerRef.current = setTimeout(() => setVisible(false), autoHideMs);
-  }, [clear, locked, visible, autoHideMs]);
+    timerRef.current = setTimeout(() => {
+      setLockVisible(false);
+      if (!locked) setVisible(false);
+    }, autoHideMs);
+  }, [clear, locked, autoHideMs]);
 
   const show = useCallback(() => {
     clear();
-    setVisible(true);
-    if (!locked) schedule();
+    setLockVisible(true);
+    if (!locked) setVisible(true);
+    schedule();
   }, [clear, locked, schedule]);
 
   const hide = useCallback(() => {
     clear();
+    setLockVisible(false);
     setVisible(false);
   }, [clear]);
 
   const lock = useCallback(() => {
     clear();
     setLocked(true);
-    setVisible(true);
-  }, [clear]);
+    setVisible(false);
+    setLockVisible(true);
+    schedule();
+  }, [clear, schedule]);
 
   const unlock = useCallback(() => {
     setLocked(false);
+    setVisible(true);
+    setLockVisible(true);
     schedule();
   }, [schedule]);
 
@@ -68,5 +81,5 @@ export function useControlsVisibility(autoHideMs = 3000): ControlsVisibility {
     return () => clear();
   }, [schedule, clear]);
 
-  return { visible, locked, show, hide, toggleLock, lock, unlock };
+  return { visible, locked, lockVisible, show, hide, toggleLock, lock, unlock };
 }

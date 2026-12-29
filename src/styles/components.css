@@ -1146,6 +1146,34 @@
   width: 100%;
 }
 
+/* ── Cadeado no canto esquerdo da tela cheia ────────────────────────────── */
+
+.screen-stage.is-fullscreen .icon-btn--lock {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: 5;
+  background: rgba(5, 7, 15, 0.8);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  border-radius: var(--radius-pill);
+  padding: 0.5rem;
+}
+
+.watch-stage.is-fullscreen .icon-btn--lock {
+  position: absolute;
+  top: 1rem;
+  left: 1rem;
+  z-index: 5;
+  background: rgba(5, 7, 15, 0.8);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  border-radius: var(--radius-pill);
+  padding: 0.5rem;
+}
+
 .player-frame {
   position: relative;
   width: 100%;

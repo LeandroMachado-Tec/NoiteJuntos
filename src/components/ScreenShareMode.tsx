@@ -97,9 +97,10 @@ function LocalShareStage({
 
   const {
     locked: localControlsLocked,
+    lockVisible: localLockVisible,
     show: showLocalControls,
     toggleLock: toggleLocalLock,
-  } = useControlsVisibility(3000);
+  } = useControlsVisibility(2000);
 
   const { isFullscreen: localIsFullscreen, available: localFullscreenAvailable, toggle: toggleLocalFullscreen } =
     useFullscreen(stageRef);
@@ -187,32 +188,37 @@ function LocalShareStage({
         )}
       </div>
 
-      <div className="button-row screen-actions">
-        <button type="button" className="btn btn--secondary" onClick={() => peer.stopScreenShare()}>
-          <ScreenShareOff size={18} aria-hidden="true" />
-          Parar compartilhamento
-        </button>
-        {localFullscreenAvailable && (
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={() => void toggleLocalFullscreen()}
-            aria-label={localIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-            title={localIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-          >
-            {localIsFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
-          </button>
-        )}
+      {localLockVisible && localIsFullscreen && (
         <button
           type="button"
-          className="icon-btn"
+          className="icon-btn icon-btn--lock"
           onClick={() => void toggleLocalLock()}
           aria-label={localControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
           title={localControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
         >
           {localControlsLocked ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
         </button>
-      </div>
+      )}
+
+      {!localControlsLocked && (
+        <div className="button-row screen-actions">
+          <button type="button" className="btn btn--secondary" onClick={() => peer.stopScreenShare()}>
+            <ScreenShareOff size={18} aria-hidden="true" />
+            Parar compartilhamento
+          </button>
+          {localFullscreenAvailable && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void toggleLocalFullscreen()}
+              aria-label={localIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+              title={localIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+            >
+              {localIsFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
+            </button>
+          )}
+        </div>
+      )}
 
       <p className="hint-line">
         <Info size={16} aria-hidden="true" />
@@ -242,11 +248,11 @@ function RemoteShareStage({
   const otherOnline = Boolean(session.otherUser);
 
   const {
-    visible: remoteControlsVisible,
     locked: remoteControlsLocked,
+    lockVisible: remoteLockVisible,
     show: showRemoteControls,
     toggleLock: toggleRemoteLock,
-  } = useControlsVisibility(3000);
+  } = useControlsVisibility(2000);
 
   const {
     isFullscreen: remoteIsFullscreen,
@@ -412,7 +418,19 @@ function RemoteShareStage({
         )}
       </div>
 
-      {remoteControlsVisible && (
+      {remoteLockVisible && remoteIsFullscreen && (
+        <button
+          type="button"
+          className="icon-btn icon-btn--lock"
+          onClick={() => void toggleRemoteLock()}
+          aria-label={remoteControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
+          title={remoteControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
+        >
+          {remoteControlsLocked ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
+        </button>
+      )}
+
+      {!remoteControlsLocked && (
         <div className="screen-audio" aria-label="Controles de áudio recebido">
           <button
             type="button"
@@ -441,39 +459,30 @@ function RemoteShareStage({
               {remoteIsFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
             </button>
           )}
-          <button
-            type="button"
-            className="icon-btn icon-btn--bordered"
-            onClick={() => void toggleRemoteLock()}
-            aria-label={remoteControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
-            title={remoteControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
-          >
-            {remoteControlsLocked ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
-          </button>
-        <div className="volume-group volume-group--wide">
-          <label className="volume-label" htmlFor="screen-receive-volume">
-            Volume recebido
-          </label>
-          <input
-            id="screen-receive-volume"
-            type="range"
-            className="volume-slider volume-slider--wide"
-            min={0}
-            max={1}
-            step={0.05}
-            value={effectiveVolume}
-            onChange={(event) => {
-              const next = Number(event.target.value);
-              setVolume(next);
-              if (next > 0) setMuted(false);
-              else setMuted(true);
-            }}
-            aria-valuetext={`${Math.round(effectiveVolume * 100)}%`}
-            style={{ '--progress': `${effectiveVolume * 100}%` } as CSSProperties}
-          />
-          <span className="volume-value">{Math.round(effectiveVolume * 100)}%</span>
+          <div className="volume-group volume-group--wide">
+            <label className="volume-label" htmlFor="screen-receive-volume">
+              Volume recebido
+            </label>
+            <input
+              id="screen-receive-volume"
+              type="range"
+              className="volume-slider volume-slider--wide"
+              min={0}
+              max={1}
+              step={0.05}
+              value={effectiveVolume}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                setVolume(next);
+                if (next > 0) setMuted(false);
+                else setMuted(true);
+              }}
+              aria-valuetext={`${Math.round(effectiveVolume * 100)}%`}
+              style={{ '--progress': `${effectiveVolume * 100}%` } as CSSProperties}
+            />
+            <span className="volume-value">{Math.round(effectiveVolume * 100)}%</span>
+          </div>
         </div>
-      </div>
       )}
 
       {!audioBlocked && remoteShare.stream && remoteShare.phase === 'connected' && !remoteIsFullscreen && (

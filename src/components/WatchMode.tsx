@@ -89,11 +89,11 @@ export function WatchMode({ session, media }: WatchModeProps) {
   const [isScrubbing, setIsScrubbing] = useState(false);
 
   const {
-    visible: watchControlsVisible,
     locked: watchControlsLocked,
+    lockVisible: watchLockVisible,
     show: showWatchControls,
     toggleLock: toggleWatchLock,
-  } = useControlsVisibility(3000);
+  } = useControlsVisibility(2000);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const adapterRef = useRef<WatchAdapter | null>(null);
@@ -462,6 +462,17 @@ export function WatchMode({ session, media }: WatchModeProps) {
       </div>
 
       <div ref={stageRef} className={`watch-stage${isFullscreen ? ' is-fullscreen' : ''}`} onDoubleClick={toggleFullscreen} onClick={showWatchControls}>
+        {watchLockVisible && isFullscreen && (
+          <button
+            type="button"
+            className="icon-btn icon-btn--lock"
+            onClick={() => void toggleWatchLock()}
+            aria-label={watchControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
+            title={watchControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
+          >
+            {watchControlsLocked ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
+          </button>
+        )}
         <div className="player-frame">
           {!playerError && media.provider === 'direct' && (
             <DirectPlayer key={playerKey} media={media} callbacks={callbacks} />
@@ -525,7 +536,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
           )}
         </div>
 
-        <div className="watch-controls" aria-label="Controles de reprodução sincronizada" style={{ display: watchControlsVisible ? 'flex' : 'none' }}>
+        <div className="watch-controls" aria-label="Controles de reprodução sincronizada" style={{ display: (!watchControlsLocked && watchLockVisible) ? 'flex' : 'none' }}>
           <input
             type="range"
             className="timeline"
@@ -644,15 +655,6 @@ export function WatchMode({ session, media }: WatchModeProps) {
                   {isFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
                 </button>
               )}
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => void toggleWatchLock()}
-                aria-label={watchControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
-                title={watchControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
-              >
-                {watchControlsLocked ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
-              </button>
             </div>
           </div>
         </div>

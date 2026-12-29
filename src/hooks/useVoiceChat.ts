@@ -94,12 +94,13 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
       if (!mountedRef.current) return;
       const track = event.track;
       if (track.kind !== 'audio') return;
-      // Toca o áudio remoto em um elemento <audio> oculto (não é vídeo).
+      // Toca o áudio remoto em um elemento <audio> oculto.
       let audioEl = document.getElementById('nj-voice-remote-audio') as HTMLAudioElement | null;
       if (!audioEl) {
-        audioEl = document.createElement('audio') as HTMLAudioElement;
+        audioEl = document.createElement('audio');
         audioEl.id = 'nj-voice-remote-audio';
         audioEl.autoplay = true;
+        audioEl.muted = false;
         audioEl.style.display = 'none';
         document.body.appendChild(audioEl);
       }
@@ -110,6 +111,12 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
       if (!stream.getTracks().includes(track)) {
         stream.addTrack(track);
       }
+      // O autoplay sozinho nem sempre funciona em elementos criados via JS;
+      // chamamos play() explicitamente para garantir que o áudio toque.
+      void audioEl.play().catch(() => {
+        // Autoplay pode ser bloqueado até uma interação do usuário; ignoramos
+        // silenciosamente — o áudio tocará assim que o contexto de áudio estiver ativo.
+      });
       patch({ remoteActive: true, remoteMuted: false });
     };
 

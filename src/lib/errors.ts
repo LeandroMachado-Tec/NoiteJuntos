@@ -1,0 +1,76 @@
+import type { RoomErrorCode } from '../services/rooms';
+
+export class AppError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'AppError';
+    this.code = code;
+  }
+}
+
+export function messageForRoomError(code: RoomErrorCode): string {
+  switch (code) {
+    case 'ROOM_FULL':
+      return 'Esta sala já tem duas pessoas. Peça um novo convite ou tente novamente quando alguém sair.';
+    case 'ROOM_EXPIRED':
+      return 'Este convite expirou. Crie uma nova sala e envie o novo link.';
+    case 'ROOM_CLOSED':
+      return 'A sala foi encerrada pelo anfitrião.';
+    case 'ROOM_NOT_FOUND':
+      return 'Convite inválido. Confira o código ou peça um novo link.';
+    case 'INVALID_CODE':
+      return 'Código de convite inválido. Ele deve ter 24 caracteres.';
+    case 'NOT_AUTHENTICATED':
+      return 'Sua sessão expirou. Recarregue a página para entrar novamente.';
+    case 'NETWORK':
+      return 'Não foi possível falar com o servidor. Verifique sua internet e tente novamente.';
+    case 'UNKNOWN':
+    default:
+      return 'Não foi possível concluir a operação. Tente novamente em instantes.';
+  }
+}
+
+export function friendlyAuthError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  const lower = raw.toLowerCase();
+  if (lower.includes('anonymous') && (lower.includes('disabled') || lower.includes('not enabled'))) {
+    return 'O login anônimo está desativado no Supabase. Ative em Authentication → Providers → Anonymous Sign-Ins e recarregue a página.';
+  }
+  if (lower.includes('rate limit') || lower.includes('too many')) {
+    return 'Muitas tentativas de conexão em pouco tempo. Aguarde alguns minutos e tente novamente.';
+  }
+  if (
+    lower.includes('failed to fetch') ||
+    lower.includes('network') ||
+    lower.includes('load failed') ||
+    lower.includes('timeout')
+  ) {
+    return 'Sem conexão com o Supabase. Verifique sua internet e as variáveis de ambiente.';
+  }
+  if (lower.includes('invalid api key') || lower.includes('apikey')) {
+    return 'A chave pública do Supabase parece inválida. Confira VITE_SUPABASE_ANON_KEY.';
+  }
+  return 'Não foi possível iniciar sua sessão. Verifique a configuração do Supabase e recarregue a página.';
+}
+
+export function mediaErrorMessage(error: unknown): string {
+  const name = error instanceof Error ? error.name : '';
+  switch (name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Permissão negada. Para compartilhar, permita o acesso quando o navegador perguntar.';
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'Nenhum dispositivo compatível foi encontrado.';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'O dispositivo está em uso por outro aplicativo ou não pôde ser lido.';
+    case 'OverconstrainedError':
+      return 'Seu dispositivo não atende aos requisitos de mídia solicitados.';
+    case 'AbortError':
+      return 'A seleção de mídia foi cancelada.';
+    default:
+      return 'Não foi possível acessar a mídia. Verifique as permissões do navegador e tente novamente.';
+  }
+}

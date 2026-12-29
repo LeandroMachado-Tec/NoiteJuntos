@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { acquireDisplayStream, type DisplayCaptureResult } from '../lib/displayCapture';
 import type { MediaStatePayload, SignalPayload } from '../lib/events';
 import { mediaErrorMessage } from '../lib/errors';
 import { appEnv } from '../lib/env';
@@ -93,17 +94,11 @@ interface PeerMediaOptions {
 }
 
 function remoteFailureMessage(): string {
-  if (appEnv.hasTurn) {
-    return 'A conexão de mídia falhou. Peça para a outra pessoa tentar novamente ou inicie um novo compartilhamento.';
-  }
-  return 'A conexão de mídia falhou. A rede pode exigir um servidor TURN (veja o README) ou a outra pessoa pode tentar novamente.';
+  return 'A transmissão não chegou até você: a conexão direta entre as duas redes falhou (é comum em redes móveis ou corporativas). Peça para a pessoa tentar de novo pelo botão “Tentar novamente” ou usem os modos “Vídeo sincronizado” ou “Escolher link”.';
 }
 
 function localFailureMessage(): string {
-  if (appEnv.hasTurn) {
-    return 'Não foi possível conectar a mídia ao outro participante. Tente novamente.';
-  }
-  return 'Não foi possível conectar a mídia. Sua rede pode exigir um servidor TURN (veja o README) ou a outra pessoa pode estar sem conexão.';
+  return 'Não foi possível conectar a transmissão até a outra pessoa: a conexão direta entre as duas redes falhou (é comum em redes móveis ou corporativas). Tente novamente ou usem os modos “Vídeo sincronizado” ou “Escolher link”.';
 }
 
 function micErrorMessage(error: unknown): string {
@@ -125,6 +120,25 @@ function micErrorMessage(error: unknown): string {
 
 function createId(): string {
   return crypto.randomUUID();
+}
+
+/**
+ * Cria e tenta retomar o AudioContext ainda dentro do gesto de clique. Se o
+ * seletor de tela demorar e o gesto expirar, o contexto poderia ficar suspenso
+ * e tanto o áudio da tela quanto o microfone sairiam mudos.
+ */
+function createPrewarmedAudioContext(): AudioContext | null {
+  try {
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    const ctx = new Ctor();
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => undefined);
+    return ctx;
+  } catch {
+    return null;
+  }
 }
 
 export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }: PeerMediaOptions) {
@@ -523,8 +537,20 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
     startingRef.current = true;
     patchLocal({ phase: 'starting', error: null, warning: null, endedByBrowser: false });
 
+    // Criado antes do seletor de tela, ainda dentro do gesto do clique.
+    const prewarmedAudio = createPrewarmedAudioContext();
+    const releasePrewarmedAudio = () => {
+      if (!prewarmedAudio) return;
+      try {
+        void prewarmedAudio.close().catch(() => undefined);
+      } catch {
+        // contexto já fechado
+      }
+    };
+
     try {
       if (!navigator.mediaDevices?.getDisplayMedia) {
+        releasePrewarmedAudio();
         patchLocal({
           phase: 'idle',
           error:
@@ -534,6 +560,7 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
       }
       const targetId = otherIdRef.current;
       if (!targetId) {
+        releasePrewarmedAudio();
         patchLocal({
           phase: 'idle',
           error: 'A outra pessoa precisa estar na sala para você compartilhar a tela.',
@@ -541,30 +568,29 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
         return;
       }
 
-      let displayStream: MediaStream;
+      // Tenta vídeo+áudio e degrada para vídeo simples ou só vídeo quando o
+      // navegador recusa os ajustes (Safari/Firefox não capturam áudio do sistema).
+      let captured: DisplayCaptureResult;
       try {
-        displayStream = await navigator.mediaDevices.getDisplayMedia({
-          video: { frameRate: { ideal: 30, max: 60 } },
-          audio: true,
-        });
+        captured = await acquireDisplayStream();
       } catch (error) {
-        if (error instanceof DOMException && error.name === 'TypeError') {
-          // Alguns navegadores rejeitam constraints de frameRate; tenta o básico.
-          displayStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-        } else {
-          throw error;
-        }
+        releasePrewarmedAudio();
+        if (mountedRef.current) patchLocal({ ...INITIAL_LOCAL, error: mediaErrorMessage(error) });
+        return;
       }
+      const displayStream = captured.stream;
 
       const videoTrack = displayStream.getVideoTracks()[0];
       if (!videoTrack) {
         displayStream.getTracks().forEach((track) => track.stop());
+        releasePrewarmedAudio();
         patchLocal({ phase: 'idle', error: 'Nenhuma tela foi selecionada.' });
         return;
       }
 
       if (remoteActiveRef.current) {
         displayStream.getTracks().forEach((track) => track.stop());
+        releasePrewarmedAudio();
         patchLocal({
           phase: 'idle',
           error: 'A outra pessoa já está compartilhando a tela. Pare o compartilhamento dela antes de iniciar o seu.',
@@ -573,14 +599,22 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
       }
 
       let mixer: OutgoingMediaMixer | null = null;
-      let warning: string | null = null;
-      try {
-        mixer = new OutgoingMediaMixer(displayStream);
-      } catch {
-        mixer = null;
-        warning =
-          'Não foi possível preparar a mixagem de áudio neste navegador. A tela será compartilhada sem microfone.';
+      const warnings: string[] = [];
+      if (captured.audioUnavailable) {
+        warnings.push(
+          'Este navegador não permitiu incluir o áudio da tela; a tela será transmitida sem esse áudio (o microfone continua disponível).',
+        );
       }
+      try {
+        mixer = new OutgoingMediaMixer(displayStream, prewarmedAudio ?? undefined);
+      } catch {
+        releasePrewarmedAudio();
+        mixer = null;
+        warnings.push(
+          'Não foi possível preparar a mixagem de áudio neste navegador. A tela será compartilhada sem microfone.',
+        );
+      }
+      const warning = warnings.length > 0 ? warnings.join(' ') : null;
 
       const outgoingStream = mixer ? mixer.stream : new MediaStream(displayStream.getVideoTracks());
       const capture: LocalCapture = {
@@ -630,12 +664,9 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
         }
         cleanupCapture(currentCapture);
         if (mountedRef.current) patchLocal({ ...INITIAL_LOCAL, error: localFailureMessage() });
-      } else if (mountedRef.current) {
-        const message =
-          error instanceof Error && error.name === 'NotSupportedError'
-            ? 'Compartilhamento de tela não é suportado neste navegador ou dispositivo. Usem o vídeo sincronizado ou o modo link.'
-            : mediaErrorMessage(error);
-        patchLocal({ ...INITIAL_LOCAL, error: message });
+      } else {
+        releasePrewarmedAudio();
+        if (mountedRef.current) patchLocal({ ...INITIAL_LOCAL, error: mediaErrorMessage(error) });
       }
     } finally {
       startingRef.current = false;
@@ -666,6 +697,8 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
       });
       return;
     }
+    // Ainda dentro do gesto do clique: retoma o contexto de áudio se preciso.
+    capture.mixer.resume();
     if (micBusyRef.current) return;
 
     if (!capture.micActive) {
@@ -900,6 +933,21 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
       .catch(() => undefined);
   }
 
+  /** Pedido do receptor para o emissor refazer a negociação (ex.: após falha). */
+  function requestReconnect() {
+    const session = sessionRef.current;
+    if (!session || session.closed || session.role !== 'receiver') return;
+    session.recoveryAttempts = 0;
+    clearSessionRecoveryTimer(session);
+    patchRemote({ active: true, phase: 'reconnecting', error: null });
+    sendSignalRef.current({
+      target: session.remoteUserId,
+      type: 'restart-request',
+      sessionId: session.sessionId,
+    });
+    scheduleRecovery(session, 3500);
+  }
+
   function handlePeerLeft() {
     if (localRef.current) stopLocalShareInternal(false, 'peer-left');
     const session = sessionRef.current;
@@ -929,6 +977,7 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
     startScreenShare,
     stopScreenShare,
     retryLocalShare,
+    requestReconnect,
     toggleMic,
     handleSignalEvent,
     handleMediaStateEvent,

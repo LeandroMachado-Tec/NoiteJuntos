@@ -241,6 +241,7 @@ function RemoteShareStage({
   const [volume, setVolume] = useState(readVolume);
   const [muted, setMuted] = useState(readMuted);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  const otherOnline = Boolean(session.otherUser);
 
   useEffect(() => {
     try {
@@ -318,10 +319,11 @@ function RemoteShareStage({
           aria-label={`Tela compartilhada por ${partnerName || 'outra pessoa'}`}
         />
 
-        {(remoteShare.phase === 'connecting' || !remoteShare.stream) && !failed && (
+        {(remoteShare.phase === 'connecting' || remoteShare.phase === 'reconnecting' || !remoteShare.stream) &&
+          !failed && (
           <div className="player-overlay" role="status" aria-live="polite">
             <LoaderCircle className="spin" size={26} aria-hidden="true" />
-            <span>Conectando mídia…</span>
+            <span>{remoteShare.phase === 'reconnecting' ? 'Reconectando mídia…' : 'Conectando mídia…'}</span>
           </div>
         )}
 
@@ -343,10 +345,19 @@ function RemoteShareStage({
               <button
                 type="button"
                 className="btn btn--secondary"
+                onClick={() => session.peer.requestReconnect()}
+                disabled={!otherOnline}
+              >
+                <RefreshCw size={17} aria-hidden="true" />
+                Tentar reconectar
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost"
                 onClick={() => session.changeMode('watch')}
               >
                 <Tv size={17} aria-hidden="true" />
-                Voltar ao vídeo sincronizado
+                Vídeo sincronizado
               </button>
               <button
                 type="button"

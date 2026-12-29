@@ -145,6 +145,40 @@ export function YouTubePlayer({ media, callbacks }: YouTubePlayerProps) {
     let cancelled = false;
     let player: YouTubePlayerLike | null = null;
     let hostElement: HTMLDivElement | null = null;
+    let pollTimer: number | null = null;
+    let lastDuration = 0;
+
+    const stopPolling = () => {
+      if (pollTimer !== null) {
+        window.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    };
+
+    // A IFrame API do YouTube não tem um evento contínuo de progresso como o
+    // `timeupdate` do <video>. Sem consultar o player periodicamente, o
+    // contador de tempo e a barra de progresso ficam parados na tela.
+    const startPolling = (target: YouTubePlayerLike) => {
+      if (pollTimer !== null) return;
+      pollTimer = window.setInterval(() => {
+        if (cancelled) return;
+        let position = 0;
+        let duration = 0;
+        try {
+          position = target.getCurrentTime();
+          duration = target.getDuration();
+        } catch {
+          return;
+        }
+        if (Number.isFinite(duration) && duration > 0 && Math.abs(duration - lastDuration) > 0.01) {
+          lastDuration = duration;
+          callbacksRef.current.onDuration(duration);
+        }
+        if (Number.isFinite(position) && position >= 0) {
+          callbacksRef.current.onTimeUpdate(position, lastDuration);
+        }
+      }, 250);
+    };
 
     callbacksRef.current.onBuffering(true);
 
@@ -174,13 +208,17 @@ export function YouTubePlayer({ media, callbacks }: YouTubePlayerProps) {
             onReady: (event) => {
               if (cancelled) return;
               playerRef.current = event.target;
+              startPolling(event.target);
               callbacksRef.current.onBuffering(false);
-              callbacksRef.current.onDuration(event.target.getDuration());
+              const duration = event.target.getDuration();
+              if (Number.isFinite(duration) && duration > 0) lastDuration = duration;
+              callbacksRef.current.onDuration(duration);
               callbacksRef.current.onReady(adapter);
             },
             onStateChange: (event) => {
               if (cancelled) return;
               const target = event.target;
+              startPolling(target);
               const position = target.getCurrentTime();
               if (event.data === 1) {
                 callbacksRef.current.onBuffering(false);
@@ -215,6 +253,7 @@ export function YouTubePlayer({ media, callbacks }: YouTubePlayerProps) {
 
     return () => {
       cancelled = true;
+      stopPolling();
       playerRef.current = null;
       try {
         player?.destroy();

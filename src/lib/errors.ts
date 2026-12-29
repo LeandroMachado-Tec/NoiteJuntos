@@ -59,17 +59,22 @@ export function mediaErrorMessage(error: unknown): string {
   switch (name) {
     case 'NotAllowedError':
     case 'SecurityError':
-      return 'Permissão negada. Para compartilhar, permita o acesso quando o navegador perguntar.';
+      return 'A seleção de tela foi cancelada ou a permissão foi negada. Toque em “Compartilhar minha tela” e escolha uma tela para transmitir.';
     case 'NotFoundError':
     case 'DevicesNotFoundError':
-      return 'Nenhum dispositivo compatível foi encontrado.';
+      return 'Nenhuma tela disponível para compartilhar neste dispositivo.';
     case 'NotReadableError':
     case 'TrackStartError':
       return 'O dispositivo está em uso por outro aplicativo ou não pôde ser lido.';
+    case 'NotSupportedError':
+      return 'Este navegador ou dispositivo não permite compartilhar a tela. Usem o modo “Vídeo sincronizado” ou “Escolher link”.';
     case 'OverconstrainedError':
-      return 'Seu dispositivo não atende aos requisitos de mídia solicitados.';
+    case 'ConstraintNotSatisfiedError':
+      return 'Este navegador não aceitou os ajustes de captura de tela. Tente novamente ou usem o modo “Vídeo sincronizado”.';
+    case 'TypeError':
+      return 'O navegador recusou os ajustes de captura de tela. Tente novamente ou usem o modo “Vídeo sincronizado”.';
     case 'AbortError':
-      return 'A seleção de mídia foi cancelada.';
+      return 'A seleção de tela foi cancelada.';
     default:
       return 'Não foi possível acessar a mídia. Verifique as permissões do navegador e tente novamente.';
   }

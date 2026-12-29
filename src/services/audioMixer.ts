@@ -16,14 +16,18 @@ export class OutgoingMediaMixer {
   private micMuted = true;
   private closed = false;
 
-  constructor(displayStream: MediaStream) {
+  constructor(displayStream: MediaStream, existingContext?: AudioContext) {
     const videoTracks = displayStream.getVideoTracks();
     const displayAudioTracks = displayStream.getAudioTracks();
     if (videoTracks.length === 0) {
       throw new Error('Nenhuma tela foi selecionada.');
     }
 
-    this.ctx = new AudioContext();
+    // Reaproveita o AudioContext criado durante o clique quando possível. Se o
+    // contexto chegar suspenso (o seletor de tela demorou e o gesto expirou),
+    // ainda tentamos retomá-lo; o mixer continua funcionando assim que o
+    // navegador permitir.
+    this.ctx = existingContext ?? new AudioContext();
     this.destination = this.ctx.createMediaStreamDestination();
     this.hasDisplayAudio = displayAudioTracks.length > 0;
 
@@ -39,7 +43,15 @@ export class OutgoingMediaMixer {
     // Mesmo sem áudio da tela, a faixa de saída existe (silenciosa) e pode
     // receber o microfone depois, sem precisar recriar a conexão.
     this.stream = new MediaStream([...videoTracks, ...this.destination.stream.getAudioTracks()]);
-    void this.ctx.resume().catch(() => undefined);
+    this.resume();
+  }
+
+  /** Tenta retomar o contexto de áudio; chamar também dentro de gestos do usuário. */
+  resume(): void {
+    if (this.closed) return;
+    if (this.ctx.state === 'suspended') {
+      void this.ctx.resume().catch(() => undefined);
+    }
   }
 
   get micTrack(): MediaStreamTrack | null {
@@ -57,6 +69,10 @@ export class OutgoingMediaMixer {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw Object.assign(new Error('Microfone não suportado neste navegador.'), { name: 'NotSupportedError' });
     }
+
+    // Chamado antes do await: se o contexto ainda estiver suspenso, este é o
+    // momento (gesto do clique) em que o navegador permite retomá-lo.
+    this.resume();
 
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
@@ -97,7 +113,7 @@ export class OutgoingMediaMixer {
       const now = this.ctx.currentTime;
       this.micGain.gain.cancelScheduledValues(now);
       this.micGain.gain.setTargetAtTime(muted ? 0 : 1, now, 0.015);
-      if (!muted) void this.ctx.resume().catch(() => undefined);
+      if (!muted) this.resume();
     }
   }
 

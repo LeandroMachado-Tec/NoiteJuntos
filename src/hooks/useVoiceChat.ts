@@ -75,6 +75,16 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
     setState((prev) => ({ ...prev, ...patch }));
   }
 
+  /** Limpa todo o estado de conexão para permitir reativação limpa depois. */
+  function resetConnectionState() {
+    pcRef.current = null;
+    micTrackRef.current = null;
+    micStreamRef.current = null;
+    sessionIdRef.current = null;
+    offererRef.current = false;
+    earlyCandidatesRef.current.clear();
+  }
+
   function createPc(): RTCPeerConnection {
     const pc = new RTCPeerConnection({ iceServers: appEnv.iceServers });
 
@@ -111,11 +121,10 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
       if (!stream.getTracks().includes(track)) {
         stream.addTrack(track);
       }
-      // O autoplay sozinho nem sempre funciona em elementos criados via JS;
-      // chamamos play() explicitamente para garantir que o áudio toque.
+      // Chamamos play() explicitamente pois autoplay sozinho nem sempre funciona
+      // em elementos criados dinamicamente.
       void audioEl.play().catch(() => {
-        // Autoplay pode ser bloqueado até uma interação do usuário; ignoramos
-        // silenciosamente — o áudio tocará assim que o contexto de áudio estiver ativo.
+        // Autoplay pode ser bloqueado até uma interação do usuário.
       });
       patch({ remoteActive: true, remoteMuted: false });
     };
@@ -200,6 +209,11 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
     busyRef.current = true;
     patch({ busy: true, error: null });
 
+    // Garante que não há conexão anterior sobrando antes de criar uma nova.
+    closePc();
+    stopMic();
+    resetConnectionState();
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!mountedRef.current) {
@@ -234,6 +248,7 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
       } catch {
         closePc();
         stopMic();
+        resetConnectionState();
         patch({ error: 'Não foi possível iniciar a conexão de voz. Tente novamente.' });
         return;
       }
@@ -242,6 +257,7 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
       void sendStateRef.current({ active: true, muted: false });
     } catch (error) {
       busyRef.current = false;
+      resetConnectionState();
       patch({
         busy: false,
         error: mediaErrorMessage(error),
@@ -258,8 +274,17 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
   }
 
   function stop() {
+    // Avisa o outro lado para encerrar a conexão de voz também.
+    if (pcRef.current && sessionIdRef.current && otherIdRef.current) {
+      void sendSignalRef.current({
+        target: otherIdRef.current,
+        type: 'bye',
+        sessionId: sessionIdRef.current,
+      });
+    }
     closePc();
     stopMic();
+    resetConnectionState();
     busyRef.current = false;
     patch({ active: false, muted: false, busy: false, error: null });
     void sendStateRef.current({ active: false, muted: false });
@@ -278,6 +303,12 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
         case 'offer': {
           // Se já somos offerer (nós iniciamos), ignoramos offer do outro para evitar conflito.
           if (offererRef.current && pcRef.current) return;
+
+          // Se já temos uma conexão ativa (ex.: estamos recebendo voz), encerra antes de aceitar nova.
+          if (pcRef.current) {
+            closePc();
+            resetConnectionState();
+          }
 
           const pc = createPc();
           pcRef.current = pc;
@@ -311,6 +342,7 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
               });
             } catch {
               closePc();
+              resetConnectionState();
               patch({ error: 'Não foi possível aceitar a chamada de voz.' });
             }
           })();
@@ -324,7 +356,7 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
             try {
               await pc.setRemoteDescription({ type: 'answer', sdp: payload.sdp });
             } catch {
-              scheduleRecovery();
+              // não implementamos recuperação automática de voz
             }
           })();
           break;
@@ -333,23 +365,29 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
           const candidate = payload.candidate;
           if (!candidate) return;
           const pc = pcRef.current;
+          const targetSessionId = payload.sessionId ?? sessionId;
           if (!pc) {
-            const list = earlyCandidatesRef.current.get(payload.sessionId ?? sessionId) ?? [];
+            const list = earlyCandidatesRef.current.get(targetSessionId) ?? [];
             list.push(candidate);
             if (list.length > 40) list.splice(0, list.length - 40);
-            earlyCandidatesRef.current.set(payload.sessionId ?? sessionId, list);
+            earlyCandidatesRef.current.set(targetSessionId, list);
             return;
           }
-          if (!sessionIdRef.current || pc.signalingState === 'have-local-offer' || pc.remoteDescription) {
+          if (
+            !sessionIdRef.current ||
+            targetSessionId !== sessionIdRef.current ||
+            pc.signalingState === 'have-local-offer' ||
+            pc.remoteDescription
+          ) {
             try {
               pc.addIceCandidate(candidate);
             } catch {
               // ignore duplicado/fora de ordem
             }
           } else {
-            const list = earlyCandidatesRef.current.get(payload.sessionId ?? sessionId) ?? [];
+            const list = earlyCandidatesRef.current.get(targetSessionId) ?? [];
             list.push(candidate);
-            earlyCandidatesRef.current.set(payload.sessionId ?? sessionId, list);
+            earlyCandidatesRef.current.set(targetSessionId, list);
           }
           break;
         }
@@ -366,11 +404,6 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
     [selfId],
   );
 
-  function scheduleRecovery() {
-    // Não implementamos recuperação automática de voz por simplicidade;
-    // o usuário pode desligar e ligar o microfone novamente.
-  }
-
   // Limpa ao desmontar ou quando o outro sai da sala.
   useEffect(() => {
     mountedRef.current = true;
@@ -378,6 +411,7 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
       mountedRef.current = false;
       stop();
       closePc();
+      resetConnectionState();
     };
   }, []);
 

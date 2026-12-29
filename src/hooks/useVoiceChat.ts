@@ -185,23 +185,6 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
       });
       micStreamRef.current = null;
     }
-    const pc = pcRef.current;
-    if (pc) {
-      const senders = pc.getSenders?.() ?? [];
-      for (const sender of senders) {
-        if (sender.track && sender.track.kind === 'audio') {
-          try {
-            sender.replaceTrack(null);
-          } catch {
-            try {
-              pc.removeTrack(sender);
-            } catch {
-              // já removido
-            }
-          }
-        }
-      }
-    }
   }
 
   async function startMic() {
@@ -297,17 +280,19 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
       if (payload.target !== selfId) return;
       if (otherIdRef.current && senderId !== otherIdRef.current) return;
 
-      const sessionId = sessionIdRef.current;
-
       switch (payload.type) {
         case 'offer': {
-          // Se já somos offerer (nós iniciamos), ignoramos offer do outro para evitar conflito.
-          if (offererRef.current && pcRef.current) return;
-
-          // Se já temos uma conexão ativa (ex.: estamos recebendo voz), encerra antes de aceitar nova.
-          if (pcRef.current) {
-            closePc();
-            resetConnectionState();
+          // ── Conflito: ambos ligaram ao mesmo tempo ──
+          // O menor id vence e desliga a conexão própria para aceitar a do outro.
+          if (offererRef.current && pcRef.current) {
+            if (selfId < senderId) {
+              // Somos o menor id: paramos nossa conexão e aceitamos a do outro.
+              closePc();
+              resetConnectionState();
+            } else {
+              // Somos o maior id: ignoramos o offer do outro.
+              return;
+            }
           }
 
           const pc = createPc();
@@ -365,7 +350,7 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
           const candidate = payload.candidate;
           if (!candidate) return;
           const pc = pcRef.current;
-          const targetSessionId = payload.sessionId ?? sessionId;
+          const targetSessionId = payload.sessionId ?? sessionIdRef.current;
           if (!pc) {
             const list = earlyCandidatesRef.current.get(targetSessionId) ?? [];
             list.push(candidate);
@@ -373,21 +358,17 @@ export function useVoiceChat({ selfId, otherUserId, sendVoiceSignal, sendVoiceSt
             earlyCandidatesRef.current.set(targetSessionId, list);
             return;
           }
-          if (
-            !sessionIdRef.current ||
-            targetSessionId !== sessionIdRef.current ||
-            pc.signalingState === 'have-local-offer' ||
-            pc.remoteDescription
-          ) {
-            try {
-              pc.addIceCandidate(candidate);
-            } catch {
-              // ignore duplicado/fora de ordem
-            }
-          } else {
+          if (!sessionIdRef.current || targetSessionId !== sessionIdRef.current) {
+            // Ainda não temos uma sessão associada; guarda para depois.
             const list = earlyCandidatesRef.current.get(targetSessionId) ?? [];
             list.push(candidate);
             earlyCandidatesRef.current.set(targetSessionId, list);
+            return;
+          }
+          try {
+            pc.addIceCandidate(candidate);
+          } catch {
+            // ignore duplicado/fora de ordem
           }
           break;
         }

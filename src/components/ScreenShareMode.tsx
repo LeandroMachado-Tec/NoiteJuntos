@@ -100,7 +100,7 @@ function LocalShareStage({
     lockVisible: localLockVisible,
     show: showLocalControls,
     toggleLock: toggleLocalLock,
-  } = useControlsVisibility(2000);
+  } = useControlsVisibility(3000, 2000);
 
   const { isFullscreen: localIsFullscreen, available: localFullscreenAvailable, toggle: toggleLocalFullscreen } =
     useFullscreen(stageRef);
@@ -248,11 +248,12 @@ function RemoteShareStage({
   const otherOnline = Boolean(session.otherUser);
 
   const {
+    visible: remoteControlsVisible,
     locked: remoteControlsLocked,
     lockVisible: remoteLockVisible,
     show: showRemoteControls,
     toggleLock: toggleRemoteLock,
-  } = useControlsVisibility(2000);
+  } = useControlsVisibility(3000, 2000);
 
   const {
     isFullscreen: remoteIsFullscreen,
@@ -431,7 +432,7 @@ function RemoteShareStage({
       )}
 
       {!remoteControlsLocked && (
-        <div className="screen-audio" aria-label="Controles de áudio recebido">
+        <div className="screen-audio" aria-label="Controles de áudio recebido" style={{ display: remoteIsFullscreen ? (remoteControlsVisible ? 'flex' : 'none') : 'flex' }}>
           <button
             type="button"
             className="icon-btn icon-btn--bordered"

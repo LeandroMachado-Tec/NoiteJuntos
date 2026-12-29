@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export interface ControlsVisibility {
-  /** Controles embaixo (volume, tela cheia, etc.) */
+  /** Controles embaixo (volume, tela cheia) estão visíveis? */
   visible: boolean;
-  /** Está trancado? Quando true, controles embaixo somem. */
+  /** Está trancado? Quando true, nada aparece (nem cadeado nem controles). */
   locked: boolean;
-  /** O cadeado no canto esquerdo está visível? */
+  /** O cadeado no canto esquerdo está visível agora? */
   lockVisible: boolean;
   show: () => void;
   hide: () => void;
@@ -17,13 +17,15 @@ export interface ControlsVisibility {
 /**
  * Gerencia auto-hide de controles e cadeado de travamento em tela cheia.
  *
- * - Após `autoHideMs` (padrão 2s) sem interação, o cadeado some e, se não
- *   estiver trancado, os controles embaixo também somem.
- * - Qualquer toque na tela re-exibe o cadeado e reinicia o timer.
- * - Trancando: controles embaixo somem, cadeado fica (por 2s).
- * - Destrancando: controles embaixo voltam, cadeado fica (por 2s).
+ * Regras:
+ * - Destravado: controles embaixo aparecem. Se não interagir, controles + cadeado
+ *   somem em 3s. Qualquer toque na tela re-exibe tudo e reinicia o timer.
+ * - Trancando (ato de trancar): o cadeado aparece por 2s e some. Enquanto trancado,
+ *   nada aparece (nem cadeado nem controles embaixo).
+ * - Destrancando: controles embaixo voltam a aparecer; cadeado aparece por 3s
+ *   e some se não interagir.
  */
-export function useControlsVisibility(autoHideMs = 2000): ControlsVisibility {
+export function useControlsVisibility(autoHideUnlockedMs = 3000, lockShowMs = 2000): ControlsVisibility {
   const [visible, setVisible] = useState(true);
   const [locked, setLocked] = useState(false);
   const [lockVisible, setLockVisible] = useState(true);
@@ -38,11 +40,17 @@ export function useControlsVisibility(autoHideMs = 2000): ControlsVisibility {
 
   const schedule = useCallback(() => {
     clear();
-    timerRef.current = setTimeout(() => {
-      setLockVisible(false);
-      if (!locked) setVisible(false);
-    }, autoHideMs);
-  }, [clear, locked, autoHideMs]);
+    if (locked) {
+      // Trancado: cadeado some em lockShowMs, controles nunca aparecem.
+      timerRef.current = setTimeout(() => setLockVisible(false), lockShowMs);
+    } else {
+      // Destravado: cadeado e controles somem em autoHideUnlockedMs.
+      timerRef.current = setTimeout(() => {
+        setLockVisible(false);
+        setVisible(false);
+      }, autoHideUnlockedMs);
+    }
+  }, [clear, locked, autoHideUnlockedMs, lockShowMs]);
 
   const show = useCallback(() => {
     clear();

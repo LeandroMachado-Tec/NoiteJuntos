@@ -89,11 +89,12 @@ export function WatchMode({ session, media }: WatchModeProps) {
   const [isScrubbing, setIsScrubbing] = useState(false);
 
   const {
+    visible: watchControlsVisible,
     locked: watchControlsLocked,
     lockVisible: watchLockVisible,
     show: showWatchControls,
     toggleLock: toggleWatchLock,
-  } = useControlsVisibility(2000);
+  } = useControlsVisibility(3000, 2000);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const adapterRef = useRef<WatchAdapter | null>(null);
@@ -536,7 +537,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
           )}
         </div>
 
-        <div className="watch-controls" aria-label="Controles de reprodução sincronizada" style={{ display: (!watchControlsLocked && watchLockVisible) ? 'flex' : 'none' }}>
+        <div className="watch-controls" aria-label="Controles de reprodução sincronizada" style={{ display: isFullscreen ? ((!watchControlsLocked && watchControlsVisible) ? 'flex' : 'none') : 'flex' }}>
           <input
             type="range"
             className="timeline"

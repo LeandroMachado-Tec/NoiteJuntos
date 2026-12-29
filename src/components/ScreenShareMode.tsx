@@ -4,8 +4,8 @@ import {
   Info,
   Link2,
   LoaderCircle,
-  Mic,
-  MicOff,
+  Maximize,
+  Minimize,
   MonitorUp,
   Play,
   RefreshCw,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { RoomSession } from '../hooks/useRoomSession';
 import type { ConnectionPath, LocalShareState, RemoteShareState, SharePhase } from '../hooks/usePeerMedia';
+import { useFullscreen } from '../hooks/useFullscreen';
 
 interface ScreenShareModeProps {
   session: RoomSession;
@@ -72,12 +73,6 @@ function PhaseBadge({ phase, path, busy }: { phase: SharePhase; path: Connection
   );
 }
 
-function micSummary(active: boolean, muted: boolean): { text: string; tone: 'ok' | 'warn' | 'neutral' } {
-  if (!active) return { text: 'Microfone desligado', tone: 'neutral' };
-  if (muted) return { text: 'Microfone silenciado', tone: 'warn' };
-  return { text: 'Microfone ativo', tone: 'ok' };
-}
-
 function screenAudioSummary(hasAudio: boolean): string {
   return hasAudio ? 'Áudio da tela incluído' : 'Sem áudio da tela';
 }
@@ -94,7 +89,11 @@ function LocalShareStage({
   otherOnline: boolean;
 }) {
   const previewRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const { peer } = session;
+
+  const { isFullscreen: localIsFullscreen, available: localFullscreenAvailable, toggle: toggleLocalFullscreen } =
+    useFullscreen(stageRef);
 
   useEffect(() => {
     const video = previewRef.current;
@@ -107,16 +106,10 @@ function LocalShareStage({
     };
   }, [localShare.previewStream]);
 
-  const mic = micSummary(localShare.micActive, localShare.micMuted);
   const failed = localShare.phase === 'failed';
-  const micLabel = !localShare.micActive
-    ? 'Ativar microfone'
-    : localShare.micMuted
-      ? 'Reativar microfone'
-      : 'Silenciar microfone';
 
   return (
-    <div className="screen-stage">
+    <div className={`screen-stage${localIsFullscreen ? ' is-fullscreen' : ''}`} ref={stageRef}>
       <div className="screen-head">
         <div>
           <span className="pill pill--accent">Você está compartilhando</span>
@@ -133,6 +126,7 @@ function LocalShareStage({
           playsInline
           autoPlay
           aria-label="Prévia local da sua tela (sem áudio)"
+          onDoubleClick={() => void toggleLocalFullscreen()}
         />
         <span className="frame-badge">Prévia local · sem áudio</span>
         {localShare.phase === 'connecting' && (
@@ -172,10 +166,6 @@ function LocalShareStage({
       )}
 
       <div className="status-chips" aria-label="Estado do compartilhamento">
-        <span className={`status-chip status-chip--${mic.tone}`}>
-          {mic.tone === 'ok' ? <Mic size={15} aria-hidden="true" /> : <MicOff size={15} aria-hidden="true" />}
-          {mic.text}
-        </span>
         <span className="status-chip status-chip--neutral">
           <Volume2 size={15} aria-hidden="true" />
           {screenAudioSummary(localShare.hasDisplayAudio)}
@@ -193,34 +183,23 @@ function LocalShareStage({
           <ScreenShareOff size={18} aria-hidden="true" />
           Parar compartilhamento
         </button>
-        <button
-          type="button"
-          className={`btn ${localShare.micActive && !localShare.micMuted ? 'btn--primary' : 'btn--ghost'}`}
-          onClick={() => void peer.toggleMic()}
-          disabled={!localShare.audioSupported || localShare.micBusy}
-          aria-pressed={localShare.micActive ? !localShare.micMuted : false}
-          title={
-            localShare.audioSupported
-              ? 'O microfone só é acessado depois que você tocar neste botão'
-              : 'A mixagem de áudio não está disponível neste navegador'
-          }
-        >
-          {localShare.micBusy ? (
-            <LoaderCircle className="spin" size={18} aria-hidden="true" />
-          ) : localShare.micActive && !localShare.micMuted ? (
-            <Mic size={18} aria-hidden="true" />
-          ) : (
-            <MicOff size={18} aria-hidden="true" />
-          )}
-          {localShare.micBusy ? 'Ativando microfone…' : micLabel}
-        </button>
+        {localFullscreenAvailable && (
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => void toggleLocalFullscreen()}
+            aria-label={localIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+            title={localIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+          >
+            {localIsFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
+          </button>
+        )}
       </div>
 
       <p className="hint-line">
         <Info size={16} aria-hidden="true" />
         Sua prévia local fica muda para evitar eco. {partnerName || 'A outra pessoa'} ouve o áudio da tela e do
-        microfone combinados em uma única faixa; o volume é ajustado do lado de lá. Se o navegador tiver pedido
-        apenas a tela, ative o microfone pelo botão acima.
+        microfone combinados em uma única faixa; o volume é ajustado do lado de lá.
       </p>
     </div>
   );
@@ -238,10 +217,17 @@ function RemoteShareStage({
   realtimeConnected: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const [volume, setVolume] = useState(readVolume);
   const [muted, setMuted] = useState(readMuted);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const otherOnline = Boolean(session.otherUser);
+
+  const {
+    isFullscreen: remoteIsFullscreen,
+    available: remoteFullscreenAvailable,
+    toggle: toggleRemoteFullscreen,
+  } = useFullscreen(stageRef);
 
   useEffect(() => {
     try {
@@ -295,12 +281,11 @@ function RemoteShareStage({
     }
   }
 
-  const mic = micSummary(remoteShare.micActive, remoteShare.micMuted);
   const effectiveVolume = muted ? 0 : volume;
   const failed = remoteShare.phase === 'failed';
 
   return (
-    <div className="screen-stage">
+    <div className={`screen-stage${remoteIsFullscreen ? ' is-fullscreen' : ''}`} ref={stageRef}>
       <div className="screen-head">
         <div>
           <span className="pill pill--accent">{partnerName || 'A outra pessoa'} está compartilhando</span>
@@ -317,6 +302,7 @@ function RemoteShareStage({
           autoPlay
           controls={false}
           aria-label={`Tela compartilhada por ${partnerName || 'outra pessoa'}`}
+          onDoubleClick={() => void toggleRemoteFullscreen()}
         />
 
         {(remoteShare.phase === 'connecting' || remoteShare.phase === 'reconnecting' || !remoteShare.stream) &&
@@ -383,10 +369,6 @@ function RemoteShareStage({
       )}
 
       <div className="status-chips" aria-label="Estado do compartilhamento recebido">
-        <span className={`status-chip status-chip--${mic.tone}`}>
-          {mic.tone === 'ok' ? <Mic size={15} aria-hidden="true" /> : <MicOff size={15} aria-hidden="true" />}
-          {mic.text} · {partnerName || 'outra pessoa'}
-        </span>
         <span className="status-chip status-chip--neutral">
           <Volume2 size={15} aria-hidden="true" />
           {screenAudioSummary(remoteShare.hasDisplayAudio)}
@@ -422,6 +404,17 @@ function RemoteShareStage({
         >
           {effectiveVolume === 0 ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
         </button>
+        {remoteFullscreenAvailable && (
+          <button
+            type="button"
+            className="icon-btn icon-btn--bordered"
+            onClick={() => void toggleRemoteFullscreen()}
+            aria-label={remoteIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+            title={remoteIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+          >
+            {remoteIsFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
+          </button>
+        )}
         <div className="volume-group volume-group--wide">
           <label className="volume-label" htmlFor="screen-receive-volume">
             Volume recebido

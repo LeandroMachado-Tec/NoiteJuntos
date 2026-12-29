@@ -18,10 +18,14 @@ export type SignalPayload =
 
 export interface MediaStatePayload {
   sharing: boolean;
-  micActive?: boolean;
-  micMuted?: boolean;
   hasDisplayAudio?: boolean;
   reason?: string;
+}
+
+/** Estado do microfone de quem envia, para a barra de voz do outro participante. */
+export interface VoiceStatePayload {
+  active: boolean;
+  muted: boolean;
 }
 
 export interface RoomStatePayload {
@@ -34,6 +38,8 @@ export interface RoomEventPayloads {
   sync: SyncPayload;
   'sync-request': { requestId: string };
   signal: SignalPayload;
+  'voice-signal': SignalPayload;
+  'voice-state': VoiceStatePayload;
   'media-state': MediaStatePayload;
   mode: { mode: Mode };
   media: MediaSelection;
@@ -52,6 +58,8 @@ export const ROOM_EVENT_KINDS: RoomEventKind[] = [
   'sync',
   'sync-request',
   'signal',
+  'voice-signal',
+  'voice-state',
   'media-state',
   'mode',
   'media',
@@ -172,11 +180,14 @@ function validateSignalPayload(value: unknown): SignalPayload | null {
 function validateMediaStatePayload(value: unknown): MediaStatePayload | null {
   if (!isRecord(value) || typeof value.sharing !== 'boolean') return null;
   const result: MediaStatePayload = { sharing: value.sharing };
-  if (typeof value.micActive === 'boolean') result.micActive = value.micActive;
-  if (typeof value.micMuted === 'boolean') result.micMuted = value.micMuted;
   if (typeof value.hasDisplayAudio === 'boolean') result.hasDisplayAudio = value.hasDisplayAudio;
   if (typeof value.reason === 'string' && value.reason.length <= 40) result.reason = value.reason;
   return result;
+}
+
+function validateVoiceStatePayload(value: unknown): VoiceStatePayload | null {
+  if (!isRecord(value) || typeof value.active !== 'boolean' || typeof value.muted !== 'boolean') return null;
+  return { active: value.active, muted: value.muted };
 }
 
 function validateRoomStatePayload(value: unknown): RoomStatePayload | null {
@@ -203,7 +214,10 @@ function validatePayload(kind: RoomEventKind, value: unknown): unknown | null {
     case 'state-request':
       return isId(value.requestId) ? { requestId: value.requestId } : null;
     case 'signal':
+    case 'voice-signal':
       return validateSignalPayload(value);
+    case 'voice-state':
+      return validateVoiceStatePayload(value);
     case 'media-state':
       return validateMediaStatePayload(value);
     case 'mode':

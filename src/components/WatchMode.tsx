@@ -451,7 +451,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
         )}
       </div>
 
-      <div ref={stageRef} className={`watch-stage${isFullscreen ? ' is-fullscreen' : ''}`}>
+      <div ref={stageRef} className={`watch-stage${isFullscreen ? ' is-fullscreen' : ''}`} onDoubleClick={toggleFullscreen}>
         <div className="player-frame">
           {!playerError && media.provider === 'direct' && (
             <DirectPlayer key={playerKey} media={media} callbacks={callbacks} />

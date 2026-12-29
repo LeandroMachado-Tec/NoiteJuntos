@@ -54,6 +54,25 @@ export function friendlyAuthError(error: unknown): string {
   return 'Não foi possível iniciar sua sessão. Verifique a configuração do Supabase e recarregue a página.';
 }
 
+export function micErrorMessage(error: unknown): string {
+  const name = error instanceof Error ? error.name : '';
+  switch (name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Permissão de microfone negada. Permita o acesso ao microfone no navegador e tente novamente.';
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return 'Nenhum microfone foi encontrado neste dispositivo.';
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return 'O microfone está em uso por outro aplicativo ou não pôde ser lido.';
+    case 'NotSupportedError':
+      return 'Este navegador não oferece captura de microfone.';
+    default:
+      return 'Não foi possível ativar o microfone. Verifique as permissões do navegador e tente novamente.';
+  }
+}
+
 export function mediaErrorMessage(error: unknown): string {
   const name = error instanceof Error ? error.name : '';
   switch (name) {

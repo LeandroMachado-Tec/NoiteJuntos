@@ -1090,6 +1090,62 @@
   background: rgba(5, 7, 15, 0.92);
 }
 
+/* ── Tela cheia do compartilhamento de tela ─────────────────────────────── */
+
+.screen-stage.is-fullscreen {
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+}
+
+.screen-stage.is-fullscreen .player-frame--screen {
+  flex: 1;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.screen-stage.is-fullscreen .screen-head {
+  display: none;
+}
+
+.screen-stage.is-fullscreen .status-chips {
+  display: none;
+}
+
+.screen-stage.is-fullscreen .button-row {
+  display: none;
+}
+
+.screen-stage.is-fullscreen .screen-audio {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: auto;
+  max-width: min(90vw, 520px);
+  padding: 0.6rem 1rem;
+  background: rgba(5, 7, 15, 0.85);
+  border-radius: var(--radius-pill);
+  backdrop-filter: blur(8px);
+  z-index: 4;
+  gap: 0.5rem;
+}
+
+.screen-stage.is-fullscreen .screen-audio .icon-btn--bordered {
+  color: #fff;
+}
+
+.screen-stage.is-fullscreen .screen-audio .volume-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
 .player-frame {
   position: relative;
   width: 100%;

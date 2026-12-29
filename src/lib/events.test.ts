@@ -68,7 +68,8 @@ describe('parseRoomEvent · envelopes válidos', () => {
       ['clock-ping', { id: 'ping-0001', t0: 1_700_000_000_000 }],
       ['clock-pong', { id: 'ping-0001', t0: 1_700_000_000_000, t1: 1_700_000_000_050 }],
       ['room-closed', {}],
-      ['media-state', { sharing: false, micActive: false, reason: 'user' }],
+      ['media-state', { sharing: false, reason: 'user' }],
+      ['voice-state', { active: true, muted: false }],
     ];
 
     for (const [kind, payload] of cases) {
@@ -109,6 +110,17 @@ describe('parseRoomEvent · envelopes válidos', () => {
     if (ice?.kind === 'signal' && ice.payload.type === 'ice') {
       expect(ice.payload.candidate).toBeNull();
     }
+
+    const voiceOffer = parseRoomEvent(
+      makeEvent('voice-signal', {
+        target: SELF_ID,
+        sessionId: 'abc12345-0000-4000-8000-1234567890ab',
+        type: 'offer',
+        sdp: 'v=0\r\no=- 12345 2 IN IP4 127.0.0.1\r\n',
+      }),
+    );
+    expect(voiceOffer).not.toBeNull();
+    expect(voiceOffer?.kind).toBe('voice-signal');
   });
 });
 
@@ -182,6 +194,9 @@ describe('parseRoomEvent · rejeições', () => {
     expect(
       parseRoomEvent(makeEvent('signal', { ...baseSignal, type: 'ice', candidate: { sdpMid: '0' } } as never)),
     ).toBeNull();
+    expect(parseRoomEvent(makeEvent('voice-signal', { ...baseSignal, type: 'offer', sdp: 'curto' }))).toBeNull();
+    expect(parseRoomEvent(makeEvent('voice-state', { active: 'sim', muted: false } as never))).toBeNull();
+    expect(parseRoomEvent(makeEvent('voice-state', { active: true } as never))).toBeNull();
   });
 });
 

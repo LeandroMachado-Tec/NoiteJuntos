@@ -3,7 +3,7 @@ import { acquireDisplayStream, type DisplayCaptureResult } from '../lib/displayC
 import type { MediaStatePayload, SignalPayload } from '../lib/events';
 import { mediaErrorMessage } from '../lib/errors';
 import { appEnv } from '../lib/env';
-import { OutgoingMediaMixer } from '../services/audioMixer';
+import { ScreenAudioMixer } from '../services/audioMixer';
 
 export type SharePhase = 'idle' | 'starting' | 'connecting' | 'connected' | 'reconnecting' | 'failed';
 export type ConnectionPath = 'direct' | 'relay' | 'unknown' | null;
@@ -13,10 +13,6 @@ export interface LocalShareState {
   phase: SharePhase;
   previewStream: MediaStream | null;
   path: ConnectionPath;
-  micActive: boolean;
-  micMuted: boolean;
-  micBusy: boolean;
-  audioSupported: boolean;
   hasDisplayAudio: boolean;
   error: string | null;
   warning: string | null;
@@ -29,8 +25,6 @@ export interface RemoteShareState {
   stream: MediaStream | null;
   path: ConnectionPath;
   error: string | null;
-  micActive: boolean;
-  micMuted: boolean;
   hasDisplayAudio: boolean;
 }
 
@@ -39,10 +33,6 @@ const INITIAL_LOCAL: LocalShareState = {
   phase: 'idle',
   previewStream: null,
   path: null,
-  micActive: false,
-  micMuted: false,
-  micBusy: false,
-  audioSupported: false,
   hasDisplayAudio: false,
   error: null,
   warning: null,
@@ -55,8 +45,6 @@ const INITIAL_REMOTE: RemoteShareState = {
   stream: null,
   path: null,
   error: null,
-  micActive: false,
-  micMuted: false,
   hasDisplayAudio: false,
 };
 
@@ -74,16 +62,12 @@ interface PeerSession {
 }
 
 interface LocalCapture {
-  mixer: OutgoingMediaMixer | null;
+  mixer: ScreenAudioMixer | null;
   displayStream: MediaStream;
   outgoingStream: MediaStream;
   sessionId: string;
   remoteUserId: string;
-  micActive: boolean;
-  micMuted: boolean;
   onVideoEnded: (() => void) | null;
-  onMicEnded: (() => void) | null;
-  micTrack: MediaStreamTrack | null;
 }
 
 interface PeerMediaOptions {
@@ -99,23 +83,6 @@ function remoteFailureMessage(): string {
 
 function localFailureMessage(): string {
   return 'Não foi possível conectar a transmissão até a outra pessoa: a conexão direta entre as duas redes falhou (é comum em redes móveis ou corporativas). Tente novamente ou usem os modos “Vídeo sincronizado” ou “Escolher link”.';
-}
-
-function micErrorMessage(error: unknown): string {
-  const name = error instanceof Error ? error.name : '';
-  if (name === 'NotAllowedError' || name === 'SecurityError') {
-    return 'Permissão de microfone negada. Você ainda pode compartilhar a tela sem o microfone.';
-  }
-  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-    return 'Nenhum microfone foi encontrado neste dispositivo.';
-  }
-  if (name === 'NotReadableError' || name === 'TrackStartError') {
-    return 'O microfone está em uso por outro aplicativo ou não pôde ser lido.';
-  }
-  if (name === 'NotSupportedError') {
-    return 'Este navegador não oferece captura de microfone.';
-  }
-  return 'Não foi possível ativar o microfone. Verifique as permissões do navegador.';
 }
 
 function createId(): string {
@@ -155,7 +122,6 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
   const earlyCandidatesRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const remoteActiveRef = useRef(false);
   const startingRef = useRef(false);
-  const micBusyRef = useRef(false);
 
   sendSignalRef.current = sendSignal;
   sendMediaStateRef.current = sendMediaState;
@@ -225,10 +191,6 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
       capture.displayStream.getVideoTracks().forEach((track) => track.removeEventListener('ended', capture.onVideoEnded!));
       capture.onVideoEnded = null;
     }
-    if (capture.onMicEnded && capture.micTrack) {
-      capture.micTrack.removeEventListener('ended', capture.onMicEnded);
-      capture.onMicEnded = null;
-    }
     try {
       capture.mixer?.close();
     } catch {
@@ -246,8 +208,6 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
   function broadcastMediaState(capture: LocalCapture) {
     sendMediaStateRef.current({
       sharing: true,
-      micActive: capture.micActive,
-      micMuted: capture.micMuted,
       hasDisplayAudio: capture.mixer?.hasDisplayAudio ?? capture.displayStream.getAudioTracks().length > 0,
     });
   }
@@ -511,8 +471,6 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
     if (notify) {
       sendMediaStateRef.current({
         sharing: false,
-        micActive: false,
-        micMuted: false,
         hasDisplayAudio: false,
         reason,
       });
@@ -598,20 +556,20 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
         return;
       }
 
-      let mixer: OutgoingMediaMixer | null = null;
+      let mixer: ScreenAudioMixer | null = null;
       const warnings: string[] = [];
       if (captured.audioUnavailable) {
         warnings.push(
-          'Este navegador não permitiu incluir o áudio da tela; a tela será transmitida sem esse áudio (o microfone continua disponível).',
+          'Este navegador não permitiu incluir o áudio da tela; a tela será transmitida sem o áudio do sistema. O microfone continua disponível na barra de voz.',
         );
       }
       try {
-        mixer = new OutgoingMediaMixer(displayStream, prewarmedAudio ?? undefined);
+        mixer = new ScreenAudioMixer(displayStream, prewarmedAudio ?? undefined);
       } catch {
         releasePrewarmedAudio();
         mixer = null;
         warnings.push(
-          'Não foi possível preparar a mixagem de áudio neste navegador. A tela será compartilhada sem microfone.',
+          'Não foi possível preparar o áudio da tela neste navegador. A tela será compartilhada sem o áudio do sistema.',
         );
       }
       const warning = warnings.length > 0 ? warnings.join(' ') : null;
@@ -623,11 +581,7 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
         outgoingStream,
         sessionId: createId(),
         remoteUserId: targetId,
-        micActive: false,
-        micMuted: false,
         onVideoEnded: null,
-        onMicEnded: null,
-        micTrack: null,
       };
 
       capture.onVideoEnded = () => {
@@ -641,10 +595,6 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
         phase: 'connecting',
         previewStream: displayStream,
         path: null,
-        micActive: false,
-        micMuted: false,
-        micBusy: false,
-        audioSupported: mixer !== null,
         hasDisplayAudio: mixer?.hasDisplayAudio ?? displayStream.getAudioTracks().length > 0,
         error: null,
         warning,
@@ -686,62 +636,6 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
     patchLocal({ phase: 'connecting', error: null, path: null });
     await createOffererSession(capture);
     if (localRef.current === capture) broadcastMediaState(capture);
-  }
-
-  async function toggleMic() {
-    const capture = localRef.current;
-    if (!capture) return;
-    if (!capture.mixer) {
-      patchLocal({
-        warning: 'A mixagem de áudio não está disponível neste navegador; não é possível ativar o microfone.',
-      });
-      return;
-    }
-    // Ainda dentro do gesto do clique: retoma o contexto de áudio se preciso.
-    capture.mixer.resume();
-    if (micBusyRef.current) return;
-
-    if (!capture.micActive) {
-      micBusyRef.current = true;
-      patchLocal({ micBusy: true, error: null, warning: null });
-      try {
-        const track = await capture.mixer.enableMic(false);
-        if (localRef.current !== capture) {
-          track.stop();
-          return;
-        }
-        capture.micActive = true;
-        capture.micMuted = false;
-        capture.micTrack = track;
-        capture.onMicEnded = () => {
-          if (localRef.current !== capture) return;
-          capture.micActive = false;
-          capture.micMuted = true;
-          capture.micTrack = null;
-          patchLocal({
-            micActive: false,
-            micMuted: true,
-            warning: 'O microfone foi desconectado. Ative-o novamente se quiser falar.',
-          });
-          broadcastMediaState(capture);
-        };
-        track.addEventListener('ended', capture.onMicEnded);
-        patchLocal({ micActive: true, micMuted: false, micBusy: false });
-        broadcastMediaState(capture);
-      } catch (error) {
-        if (localRef.current === capture) {
-          patchLocal({ micBusy: false, warning: micErrorMessage(error) });
-        }
-      } finally {
-        micBusyRef.current = false;
-      }
-      return;
-    }
-
-    capture.micMuted = !capture.micMuted;
-    capture.mixer.setMicMuted(capture.micMuted);
-    patchLocal({ micMuted: capture.micMuted });
-    broadcastMediaState(capture);
   }
 
   async function handleOffer(payload: Extract<SignalPayload, { type: 'offer' }>, senderId: string) {
@@ -882,8 +776,6 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
       patchRemote((prev) => ({
         active: true,
         phase: prev.active && prev.stream ? prev.phase : 'connecting',
-        micActive: Boolean(payload.micActive),
-        micMuted: Boolean(payload.micMuted),
         hasDisplayAudio: Boolean(payload.hasDisplayAudio),
         error: prev.stream ? prev.error : null,
       }));
@@ -978,7 +870,6 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
     stopScreenShare,
     retryLocalShare,
     requestReconnect,
-    toggleMic,
     handleSignalEvent,
     handleMediaStateEvent,
     handlePeerLeft,

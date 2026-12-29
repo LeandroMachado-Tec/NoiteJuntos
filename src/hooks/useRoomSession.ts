@@ -8,6 +8,7 @@ import { MediaValidationError, isEmbeddableProvider, selectionFromInput } from '
 import { getSupabase } from '../lib/supabase';
 import { RoomChannel, type RealtimeStatus } from '../services/RoomChannel';
 import { usePeerMedia } from './usePeerMedia';
+import { useVoiceChat } from './useVoiceChat';
 
 export interface IncomingSync {
   key: string;
@@ -62,6 +63,7 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
   const [lastPartnerName, setLastPartnerName] = useState<string | null>(null);
   const [incomingSync, setIncomingSync] = useState<IncomingSync | null>(null);
   const [syncRequest, setSyncRequest] = useState<IncomingSyncRequest | null>(null);
+  const [remoteVoice, setRemoteVoice] = useState<{ active: boolean; muted: boolean }>({ active: false, muted: false });
 
   const modeRef = useRef<Mode>('watch');
   const mediaRef = useRef<MediaSelection | null>(null);
@@ -98,6 +100,12 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
   const sendMediaState = (payload: MediaStatePayload) => {
     void sendEventRef.current('media-state', payload);
   };
+  const sendVoiceSignal = (signal: SignalPayload) => {
+    void sendEventRef.current('voice-signal', signal);
+  };
+  const sendVoiceState = (payload: { active: boolean; muted: boolean }) => {
+    void sendEventRef.current('voice-state', payload);
+  };
 
   const otherUser = otherParticipant(presenceUsers, userId);
   const peer = usePeerMedia({
@@ -107,6 +115,13 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
     sendMediaState,
   });
   peerRef.current = peer;
+
+  const voice = useVoiceChat({
+    selfId: userId,
+    otherUserId: otherUser?.userId ?? null,
+    sendVoiceSignal,
+    sendVoiceState,
+  });
 
   function applyModeLocal(next: Mode) {
     const previous = modeRef.current;
@@ -180,6 +195,14 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
       }
       case 'media-state': {
         peerRef.current?.handleMediaStateEvent(ev.payload, ev.senderId);
+        break;
+      }
+      case 'voice-signal': {
+        voice.handleSignal(ev.payload, ev.senderId);
+        break;
+      }
+      case 'voice-state': {
+        patchRemoteVoiceState(ev.payload, ev.senderId);
         break;
       }
       case 'mode': {
@@ -476,6 +499,11 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
     void sendEventRef.current('sync', payload);
   }
 
+  function patchRemoteVoiceState(payload: { active: boolean; muted: boolean }, senderId: string) {
+    if (!otherUser || senderId !== otherUser.userId) return;
+    setRemoteVoice({ active: payload.active, muted: payload.muted });
+  }
+
   function requestSyncState(): void {
     void sendEventRef.current('sync-request', { requestId: crypto.randomUUID() });
   }
@@ -519,6 +547,8 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
     link,
     messages,
     peer,
+    voice,
+    remoteVoice,
     incomingSync,
     syncRequest,
     isSyncLeader: isSenior,

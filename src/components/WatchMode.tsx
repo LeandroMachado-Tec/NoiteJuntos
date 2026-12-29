@@ -6,6 +6,8 @@ import {
   Lock,
   LockOpen,
   Maximize,
+  Mic,
+  MicOff,
   Minimize,
   MonitorUp,
   Pause,
@@ -656,6 +658,24 @@ export function WatchMode({ session, media }: WatchModeProps) {
                   {isFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
                 </button>
               )}
+              <button
+                type="button"
+                className={`icon-btn ${session.voice.active && !session.voice.muted ? 'icon-btn--active' : ''}`}
+                onClick={() => void session.voice.toggle()}
+                disabled={session.voice.busy}
+                aria-label={session.voice.muted ? 'Reativar microfone' : 'Ativar microfone'}
+                aria-pressed={session.voice.active && !session.voice.muted}
+                title={session.voice.error || (session.voice.muted ? 'Reativar microfone' : 'Ativar microfone')}
+              >
+                {session.voice.busy ? (
+                  <LoaderCircle className="spin" size={18} aria-hidden="true" />
+                ) : session.voice.active && !session.voice.muted ? (
+                  <Mic size={18} aria-hidden="true" />
+                ) : (
+                  <MicOff size={18} aria-hidden="true" />
+                )}
+                {session.voice.busy ? 'Ativando microfone…' : ''}
+              </button>
             </div>
           </div>
         </div>

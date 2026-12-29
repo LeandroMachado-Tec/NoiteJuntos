@@ -7,6 +7,8 @@ import {
   LockOpen,
   LoaderCircle,
   Maximize,
+  Mic,
+  MicOff,
   Minimize,
   MonitorUp,
   Play,
@@ -217,6 +219,24 @@ function LocalShareStage({
               {localIsFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
             </button>
           )}
+          <button
+            type="button"
+            className={`icon-btn ${session.voice.active && !session.voice.muted ? 'icon-btn--active' : ''}`}
+            onClick={() => void session.voice.toggle()}
+            disabled={session.voice.busy}
+            aria-label={session.voice.muted ? 'Reativar microfone' : 'Ativar microfone'}
+            aria-pressed={session.voice.active && !session.voice.muted}
+            title={session.voice.error || (session.voice.muted ? 'Reativar microfone' : 'Ativar microfone')}
+          >
+            {session.voice.busy ? (
+              <LoaderCircle className="spin" size={18} aria-hidden="true" />
+            ) : session.voice.active && !session.voice.muted ? (
+              <Mic size={18} aria-hidden="true" />
+            ) : (
+              <MicOff size={18} aria-hidden="true" />
+            )}
+            {session.voice.busy ? 'Ativando microfone…' : ''}
+          </button>
         </div>
       )}
 
@@ -460,6 +480,23 @@ function RemoteShareStage({
               {remoteIsFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
             </button>
           )}
+          <button
+            type="button"
+            className={`icon-btn icon-btn--bordered ${session.voice.active && !session.voice.muted ? 'icon-btn--active' : ''}`}
+            onClick={() => void session.voice.toggle()}
+            disabled={session.voice.busy}
+            aria-label={session.voice.muted ? 'Reativar microfone' : 'Ativar microfone'}
+            aria-pressed={session.voice.active && !session.voice.muted}
+            title={session.voice.error || (session.voice.muted ? 'Reativar microfone' : 'Ativar microfone')}
+          >
+            {session.voice.busy ? (
+              <LoaderCircle className="spin" size={18} aria-hidden="true" />
+            ) : session.voice.active && !session.voice.muted ? (
+              <Mic size={18} aria-hidden="true" />
+            ) : (
+              <MicOff size={18} aria-hidden="true" />
+            )}
+          </button>
           <div className="volume-group volume-group--wide">
             <label className="volume-label" htmlFor="screen-receive-volume">
               Volume recebido

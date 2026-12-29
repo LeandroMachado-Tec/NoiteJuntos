@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Info,
   Link2,
+  Lock,
+  LockOpen,
   LoaderCircle,
   Maximize,
   Minimize,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { RoomSession } from '../hooks/useRoomSession';
 import type { ConnectionPath, LocalShareState, RemoteShareState, SharePhase } from '../hooks/usePeerMedia';
+import { useControlsVisibility } from '../hooks/useControlsVisibility';
 import { useFullscreen } from '../hooks/useFullscreen';
 
 interface ScreenShareModeProps {
@@ -92,6 +95,12 @@ function LocalShareStage({
   const stageRef = useRef<HTMLDivElement>(null);
   const { peer } = session;
 
+  const {
+    locked: localControlsLocked,
+    show: showLocalControls,
+    toggleLock: toggleLocalLock,
+  } = useControlsVisibility(3000);
+
   const { isFullscreen: localIsFullscreen, available: localFullscreenAvailable, toggle: toggleLocalFullscreen } =
     useFullscreen(stageRef);
 
@@ -109,7 +118,7 @@ function LocalShareStage({
   const failed = localShare.phase === 'failed';
 
   return (
-    <div className={`screen-stage${localIsFullscreen ? ' is-fullscreen' : ''}`} ref={stageRef}>
+    <div className={`screen-stage${localIsFullscreen ? ' is-fullscreen' : ''}`} ref={stageRef} onClick={showLocalControls}>
       <div className="screen-head">
         <div>
           <span className="pill pill--accent">Você está compartilhando</span>
@@ -194,6 +203,15 @@ function LocalShareStage({
             {localIsFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
           </button>
         )}
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => void toggleLocalLock()}
+          aria-label={localControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
+          title={localControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
+        >
+          {localControlsLocked ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
+        </button>
       </div>
 
       <p className="hint-line">
@@ -222,6 +240,13 @@ function RemoteShareStage({
   const [muted, setMuted] = useState(readMuted);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const otherOnline = Boolean(session.otherUser);
+
+  const {
+    visible: remoteControlsVisible,
+    locked: remoteControlsLocked,
+    show: showRemoteControls,
+    toggleLock: toggleRemoteLock,
+  } = useControlsVisibility(3000);
 
   const {
     isFullscreen: remoteIsFullscreen,
@@ -285,7 +310,7 @@ function RemoteShareStage({
   const failed = remoteShare.phase === 'failed';
 
   return (
-    <div className={`screen-stage${remoteIsFullscreen ? ' is-fullscreen' : ''}`} ref={stageRef}>
+    <div className={`screen-stage${remoteIsFullscreen ? ' is-fullscreen' : ''}`} ref={stageRef} onClick={showRemoteControls}>
       <div className="screen-head">
         <div>
           <span className="pill pill--accent">{partnerName || 'A outra pessoa'} está compartilhando</span>
@@ -387,34 +412,44 @@ function RemoteShareStage({
         )}
       </div>
 
-      <div className="screen-audio" aria-label="Controles de áudio recebido">
-        <button
-          type="button"
-          className="icon-btn icon-btn--bordered"
-          onClick={() => {
-            if (muted || volume === 0) {
-              if (volume === 0) setVolume(0.7);
-              setMuted(false);
-            } else {
-              setMuted(true);
-            }
-          }}
-          aria-label={muted || volume === 0 ? 'Reativar som' : 'Silenciar'}
-          aria-pressed={muted || volume === 0}
-        >
-          {effectiveVolume === 0 ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
-        </button>
-        {remoteFullscreenAvailable && (
+      {remoteControlsVisible && (
+        <div className="screen-audio" aria-label="Controles de áudio recebido">
           <button
             type="button"
             className="icon-btn icon-btn--bordered"
-            onClick={() => void toggleRemoteFullscreen()}
-            aria-label={remoteIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-            title={remoteIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+            onClick={() => {
+              if (muted || volume === 0) {
+                if (volume === 0) setVolume(0.7);
+                setMuted(false);
+              } else {
+                setMuted(true);
+              }
+            }}
+            aria-label={muted || volume === 0 ? 'Reativar som' : 'Silenciar'}
+            aria-pressed={muted || volume === 0}
           >
-            {remoteIsFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
+            {effectiveVolume === 0 ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
           </button>
-        )}
+          {remoteFullscreenAvailable && (
+            <button
+              type="button"
+              className="icon-btn icon-btn--bordered"
+              onClick={() => void toggleRemoteFullscreen()}
+              aria-label={remoteIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+              title={remoteIsFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+            >
+              {remoteIsFullscreen ? <Minimize size={20} aria-hidden="true" /> : <Maximize size={20} aria-hidden="true" />}
+            </button>
+          )}
+          <button
+            type="button"
+            className="icon-btn icon-btn--bordered"
+            onClick={() => void toggleRemoteLock()}
+            aria-label={remoteControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
+            title={remoteControlsLocked ? 'Destrancar controles' : 'Trancar controles'}
+          >
+            {remoteControlsLocked ? <LockOpen size={20} aria-hidden="true" /> : <Lock size={20} aria-hidden="true" />}
+          </button>
         <div className="volume-group volume-group--wide">
           <label className="volume-label" htmlFor="screen-receive-volume">
             Volume recebido
@@ -439,8 +474,9 @@ function RemoteShareStage({
           <span className="volume-value">{Math.round(effectiveVolume * 100)}%</span>
         </div>
       </div>
+      )}
 
-      {!audioBlocked && remoteShare.stream && remoteShare.phase === 'connected' && (
+      {!audioBlocked && remoteShare.stream && remoteShare.phase === 'connected' && !remoteIsFullscreen && (
         <p className="hint-line">
           <Volume2 size={16} aria-hidden="true" />
           Se o som não estiver saindo, toque no botão de volume acima ou em “Ativar som”. O volume é ajustado apenas

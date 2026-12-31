@@ -34,6 +34,28 @@ export interface MediaSelection {
   sharedByName?: string;
 }
 
+export interface QueueItem {
+  id: string;
+  media: MediaSelection;
+  addedById: string;
+  addedByName: string;
+  addedAt: number;
+}
+
+/** Fila de vídeos do modo Vídeo sincronizado, replicada entre os participantes. */
+export interface WatchQueueState {
+  /** Incrementada a cada alteração local para resolver concorrência (LWW). */
+  version: number;
+  /** Quem produziu a última alteração (desempate quando as versões empatam). */
+  updatedBy: string;
+  /** Próximos vídeos, na ordem em que serão reproduzidos. */
+  items: QueueItem[];
+  /** IDs de quem votou para pular o vídeo atual. */
+  votes: string[];
+  /** Chave do vídeo à qual os votos se referem. */
+  votesFor: string;
+}
+
 export interface LinkSelection {
   provider: LinkProvider;
   providerId?: string;

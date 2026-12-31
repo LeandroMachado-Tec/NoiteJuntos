@@ -1,10 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChatMessage, ConnectionStatus, LinkSelection, MediaSelection, Mode, PresencePayload, RoomAccess } from '../types';
+import type {
+  ChatMessage,
+  ConnectionStatus,
+  LinkSelection,
+  MediaSelection,
+  Mode,
+  PresencePayload,
+  QueueItem,
+  RoomAccess,
+  WatchQueueState,
+} from '../types';
 import { EventGate } from '../lib/events';
-import type { RoomEvent, RoomStatePayload, SignalPayload, MediaStatePayload, RoomEventPayloads, RoomEventKind } from '../lib/events';
+import type {
+  RoomEvent,
+  RoomStatePayload,
+  SignalPayload,
+  MediaStatePayload,
+  RoomEventPayloads,
+  RoomEventKind,
+  QueueAdvancePayload,
+} from '../lib/events';
 import type { SyncPayload } from '../lib/sync';
 import { chooseBestClockOffset, computeClockOffset } from '../lib/sync';
 import { MediaValidationError, isEmbeddableProvider, selectionFromInput } from '../lib/media';
+import {
+  MAX_QUEUE_ITEMS,
+  appendQueueItem,
+  computeQueueAdvance,
+  emptyQueueState,
+  hasPassedSkipVote,
+  mediaKey,
+  mergeQueueState,
+  queueContainsMedia,
+  removeQueueItem,
+  toggleSkipVote,
+} from '../lib/queue';
 import { getSupabase } from '../lib/supabase';
 import { RoomChannel, type RealtimeStatus } from '../services/RoomChannel';
 import { usePeerMedia } from './usePeerMedia';
@@ -23,6 +53,10 @@ export interface IncomingSyncRequest {
 
 export type ShareLinkResult =
   | { ok: true; link: LinkSelection; media: MediaSelection | null }
+  | { ok: false; error: string };
+
+export type QueueAddResult =
+  | { ok: true; item: QueueItem }
   | { ok: false; error: string };
 
 interface UseRoomSessionOptions {
@@ -64,10 +98,14 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
   const [incomingSync, setIncomingSync] = useState<IncomingSync | null>(null);
   const [syncRequest, setSyncRequest] = useState<IncomingSyncRequest | null>(null);
   const [remoteVoice, setRemoteVoice] = useState<{ active: boolean; muted: boolean }>({ active: false, muted: false });
+  const [queueState, setQueueState] = useState<WatchQueueState>(() => emptyQueueState(userId));
 
   const modeRef = useRef<Mode>('watch');
   const mediaRef = useRef<MediaSelection | null>(null);
   const linkRef = useRef<LinkSelection | null>(null);
+  const queueRef = useRef<WatchQueueState>(queueState);
+  const autoPlayRef = useRef<{ key: string } | null>(null);
+  const lastAutoAdvanceKeyRef = useRef<string | null>(null);
   const presenceRef = useRef<PresencePayload[]>([]);
   const realtimeStatusRef = useRef<RealtimeStatus>('connecting');
   const channelRef = useRef<RoomChannel | null>(null);
@@ -136,14 +174,61 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
   }
 
   function applyMediaLocal(next: MediaSelection | null) {
+    const previousKey = mediaKey(mediaRef.current);
+    const nextKey = mediaKey(next);
     mediaRef.current = next;
     setMediaState(next);
     setIncomingSync(null);
+    if (previousKey !== nextKey) {
+      autoPlayRef.current = null;
+      lastAutoAdvanceKeyRef.current = null;
+    }
   }
 
   function applyLinkLocal(next: LinkSelection | null) {
     linkRef.current = next;
     setLinkState(next);
+  }
+
+  function setQueueLocal(next: WatchQueueState) {
+    queueRef.current = next;
+    setQueueState(next);
+  }
+
+  function applyLocalQueue(next: WatchQueueState, broadcast: boolean) {
+    if (next === queueRef.current) return;
+    setQueueLocal(next);
+    if (broadcast) void sendEventRef.current('queue-state', next);
+  }
+
+  function applyRemoteQueueState(incoming: WatchQueueState) {
+    const merged = mergeQueueState(queueRef.current, incoming);
+    if (merged === queueRef.current) return;
+    setQueueLocal(merged);
+  }
+
+  /**
+   * Avança para o próximo vídeo da fila (por votação, fim do vídeo ou skip do
+   * anfitrião). O evento carrega `fromKey` para que avanços duplicados
+   * simultâneos sejam idempotentes dos dois lados.
+   */
+  function advanceQueue(actorId: string) {
+    if (queueRef.current.items.length === 0) return;
+    const fromKey = mediaKey(mediaRef.current);
+    const { next, queue } = computeQueueAdvance(queueRef.current, actorId);
+    setQueueLocal(queue);
+    applyMediaLocal(next);
+    if (next) autoPlayRef.current = { key: mediaKey(next) };
+    void sendEventRef.current('queue-advance', { fromKey, next, queue });
+  }
+
+  function applyRemoteAdvance(payload: QueueAdvancePayload) {
+    const merged = mergeQueueState(queueRef.current, payload.queue);
+    if (merged !== queueRef.current) setQueueLocal(merged);
+    if (mediaKey(mediaRef.current) === payload.fromKey) {
+      applyMediaLocal(payload.next);
+      if (payload.next) autoPlayRef.current = { key: mediaKey(payload.next) };
+    }
   }
 
   function getClockOffsetMs(senderId: string): number {
@@ -205,6 +290,14 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
         patchRemoteVoiceState(ev.payload, ev.senderId);
         break;
       }
+      case 'queue-state': {
+        applyRemoteQueueState(ev.payload);
+        break;
+      }
+      case 'queue-advance': {
+        applyRemoteAdvance(ev.payload);
+        break;
+      }
       case 'mode': {
         applyModeLocal(ev.payload.mode);
         break;
@@ -223,6 +316,7 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
         applyLinkLocal(snapshot.link);
         applyMediaLocal(snapshot.media);
         applyModeLocal(snapshot.mode);
+        if (snapshot.queue) applyRemoteQueueState(snapshot.queue);
         break;
       }
       case 'state-request': {
@@ -234,6 +328,7 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
           mode: modeRef.current,
           media: mediaRef.current,
           link: linkRef.current,
+          queue: queueRef.current,
         };
         void sendEventRef.current('room-state', snapshot);
         break;
@@ -474,6 +569,85 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
     })();
   }
 
+  function addToQueue(input: { title: string; url: string }): QueueAddResult {
+    let selection;
+    try {
+      selection = selectionFromInput(input.title, input.url, { id: userId, name: displayName });
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof MediaValidationError ? error.message : 'Não foi possível validar essa URL.',
+      };
+    }
+
+    if (!selection.media) {
+      return { ok: false, error: 'Só vídeos do YouTube, Vimeo ou mídia direta podem ser adicionados à fila.' };
+    }
+
+    const key = mediaKey(selection.media);
+    if (mediaRef.current && mediaKey(mediaRef.current) === key) {
+      return { ok: false, error: 'Esse vídeo já está em reprodução.' };
+    }
+    if (queueContainsMedia(queueRef.current, key)) {
+      return { ok: false, error: 'Esse vídeo já está na fila.' };
+    }
+    if (queueRef.current.items.length >= MAX_QUEUE_ITEMS) {
+      return { ok: false, error: `A fila está cheia (máximo de ${MAX_QUEUE_ITEMS} vídeos).` };
+    }
+
+    const item: QueueItem = {
+      id: crypto.randomUUID(),
+      media: selection.media,
+      addedById: userId,
+      addedByName: displayName,
+      addedAt: Date.now(),
+    };
+    const next = appendQueueItem(queueRef.current, item);
+    if (!next) {
+      return { ok: false, error: `A fila está cheia (máximo de ${MAX_QUEUE_ITEMS} vídeos).` };
+    }
+    applyLocalQueue(next, true);
+    return { ok: true, item };
+  }
+
+  function removeFromQueue(itemId: string) {
+    const next = removeQueueItem(queueRef.current, itemId, userId);
+    applyLocalQueue(next, true);
+  }
+
+  function voteSkip() {
+    const currentMedia = mediaRef.current;
+    if (!currentMedia) return;
+    if (queueRef.current.items.length === 0) return;
+    const next = toggleSkipVote(queueRef.current, mediaKey(currentMedia), userId);
+    applyLocalQueue(next, true);
+  }
+
+  function forceSkip() {
+    if (access.role !== 'host') return;
+    if (!mediaRef.current || queueRef.current.items.length === 0) return;
+    advanceQueue(userId);
+  }
+
+  function playFirstFromQueue() {
+    if (mediaRef.current || queueRef.current.items.length === 0) return;
+    advanceQueue(userId);
+  }
+
+  function handleVideoEnded(endedKey?: string): boolean {
+    if (endedKey && endedKey !== mediaKey(mediaRef.current)) return false;
+    if (!mediaRef.current || queueRef.current.items.length === 0) return false;
+    advanceQueue(userId);
+    return true;
+  }
+
+  function consumeAutoPlay(key: string): boolean {
+    const pending = autoPlayRef.current;
+    if (!pending || pending.key !== key) return false;
+    autoPlayRef.current = null;
+    return true;
+  }
+
   async function sendChat(text: string): Promise<boolean> {
     const cleaned = text.replace(/\s+/g, ' ').trim().slice(0, 500);
     if (!cleaned) return false;
@@ -520,6 +694,23 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
     channelRef.current?.reconnectNow();
   }
 
+  // ── Votação para pular: avança quando todos os presentes já votaram ───────
+  const presenceVoterIds = presenceUsers.map((user) => user.userId);
+  if (!presenceVoterIds.includes(userId)) presenceVoterIds.push(userId);
+  const presenceVoterKey = presenceVoterIds.slice().sort().join(',');
+
+  useEffect(() => {
+    if (!media || queueState.items.length === 0) return;
+    const currentKey = mediaKey(media);
+    if (queueState.votesFor !== currentKey) return;
+    const voterIds = presenceVoterKey ? presenceVoterKey.split(',') : [userId];
+    if (!hasPassedSkipVote(queueState, currentKey, voterIds)) return;
+    if (lastAutoAdvanceKeyRef.current === currentKey) return;
+    lastAutoAdvanceKeyRef.current = currentKey;
+    advanceQueue(userId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queueState, media, presenceVoterKey, userId]);
+
   const isSenior = isSeniorTo(otherUser, userId, joinedAtRef.current);
 
   let connection: ConnectionStatus;
@@ -551,13 +742,23 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
     remoteVoice,
     incomingSync,
     syncRequest,
+    selfId: userId,
+    isHost: access.role === 'host',
     isSyncLeader: isSenior,
+    queue: queueState,
     sendSync,
     requestSyncState,
     getClockOffsetMs,
     changeMode,
     shareLink,
     useLinkInPlayer,
+    addToQueue,
+    removeFromQueue,
+    voteSkip,
+    forceSkip,
+    playFirstFromQueue,
+    handleVideoEnded,
+    consumeAutoPlay,
     sendChat,
     notifyRoomClosed,
     reconnectNow,

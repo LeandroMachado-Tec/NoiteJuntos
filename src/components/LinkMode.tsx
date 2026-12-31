@@ -4,6 +4,7 @@ import {
   ExternalLink,
   Info,
   Link2,
+  ListPlus,
   MonitorUp,
   Play,
   ShieldCheck,
@@ -59,6 +60,19 @@ export function LinkMode({ session }: LinkModeProps) {
     setUrl('');
   }
 
+  function handleAddToQueue() {
+    setError(null);
+    setSuccess(null);
+    const result = session.addToQueue({ title, url });
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setSuccess(`"${result.item.media.title}" foi adicionado à fila de vídeos.`);
+    setTitle('');
+    setUrl('');
+  }
+
   return (
     <section className="link-mode" aria-label="Escolher link ou site">
       <div className="link-grid">
@@ -110,7 +124,8 @@ export function LinkMode({ session }: LinkModeProps) {
           </label>
           <p id="link-url-help" className="field__help">
             Links diretos de mídia (como .mp4, .webm ou .m3u8 suportado pelo navegador) abrem no modo Vídeo
-            sincronizado. YouTube e Vimeo usam o player oficial incorporado.
+            sincronizado. YouTube e Vimeo usam o player oficial incorporado. Você pode tocar o vídeo agora ou
+            adicioná-lo à fila do modo Vídeo sincronizado.
           </p>
 
           {preview && (
@@ -152,10 +167,22 @@ export function LinkMode({ session }: LinkModeProps) {
             </p>
           )}
 
-          <button type="submit" className="btn btn--primary btn--block" disabled={!url.trim()}>
-            <Link2 size={18} aria-hidden="true" />
-            Compartilhar escolha
-          </button>
+          <div className="button-row link-form__actions">
+            <button type="submit" className="btn btn--primary" disabled={!url.trim()}>
+              <Link2 size={18} aria-hidden="true" />
+              Compartilhar escolha
+            </button>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              disabled={!url.trim()}
+              onClick={handleAddToQueue}
+              title="Adicionar este vídeo ao final da fila do Vídeo sincronizado"
+            >
+              <ListPlus size={18} aria-hidden="true" />
+              Adicionar à fila
+            </button>
+          </div>
 
           <p className="hint-line">
             <ShieldCheck size={16} aria-hidden="true" />

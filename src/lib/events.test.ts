@@ -44,6 +44,28 @@ const validLink: RoomEventPayloads['link'] = {
   sharedAt: 1_700_000_000_000,
 };
 
+const validQueueState: RoomEventPayloads['queue-state'] = {
+  version: 2,
+  updatedBy: OTHER_ID,
+  items: [
+    {
+      id: 'item-0001',
+      media: validMedia,
+      addedById: OTHER_ID,
+      addedByName: 'Convidado',
+      addedAt: 1_700_000_000_000,
+    },
+  ],
+  votes: [SELF_ID],
+  votesFor: `youtube|dQw4w9WgXcQ||${validMedia.url}`,
+};
+
+const validQueueAdvance: RoomEventPayloads['queue-advance'] = {
+  fromKey: `youtube|dQw4w9WgXcQ||${validMedia.url}`,
+  next: validMedia,
+  queue: { ...validQueueState, version: 3, items: [], votes: [], votesFor: '' },
+};
+
 describe('parseRoomEvent · envelopes válidos', () => {
   it('aceita um evento de sincronização bem formado', () => {
     const raw = makeEvent('sync', { action: 'play', position: 12.5, referenceTime: 1_700_000_000_000, playing: true });
@@ -62,7 +84,9 @@ describe('parseRoomEvent · envelopes válidos', () => {
       ['mode', { mode: 'screen' }],
       ['media', validMedia],
       ['link', validLink],
-      ['room-state', { mode: 'watch', media: validMedia, link: null }],
+      ['room-state', { mode: 'watch', media: validMedia, link: null, queue: validQueueState }],
+      ['queue-state', validQueueState],
+      ['queue-advance', validQueueAdvance],
       ['sync-request', { requestId: 'req-0001' }],
       ['state-request', { requestId: 'req-0002' }],
       ['clock-ping', { id: 'ping-0001', t0: 1_700_000_000_000 }],
@@ -161,6 +185,54 @@ describe('parseRoomEvent · rejeições', () => {
     expect(parseRoomEvent(makeEvent('clock-ping', { id: 'ping-0001', t0: 0 }))).toBeNull();
     expect(parseRoomEvent(makeEvent('sync-request', { requestId: 'ab' }))).toBeNull();
     expect(parseRoomEvent(makeEvent('state-request', { requestId: 12 } as never))).toBeNull();
+  });
+
+  it('rejeita fila e avanços de fila malformados', () => {
+    expect(parseRoomEvent(makeEvent('queue-state', { ...validQueueState, version: -1 }))).toBeNull();
+    expect(parseRoomEvent(makeEvent('queue-state', { ...validQueueState, version: 1.5 }))).toBeNull();
+    expect(parseRoomEvent(makeEvent('queue-state', { ...validQueueState, updatedBy: '' }))).toBeNull();
+    expect(
+      parseRoomEvent(
+        makeEvent('queue-state', {
+          ...validQueueState,
+          items: [...validQueueState.items, ...validQueueState.items],
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      parseRoomEvent(
+        makeEvent('queue-state', {
+          ...validQueueState,
+          items: [{ ...validQueueState.items[0], media: { ...validMedia, url: 'javascript:alert(1)' } }],
+        } as never),
+      ),
+    ).toBeNull();
+    expect(parseRoomEvent(makeEvent('queue-state', { ...validQueueState, votes: ['x'] }))).toBeNull();
+    expect(parseRoomEvent(makeEvent('queue-state', { ...validQueueState, votesFor: 12 } as never))).toBeNull();
+
+    expect(parseRoomEvent(makeEvent('queue-advance', { ...validQueueAdvance, fromKey: 12 } as never))).toBeNull();
+    expect(
+      parseRoomEvent(
+        makeEvent('queue-advance', {
+          ...validQueueAdvance,
+          next: { ...validMedia, url: 'https://exemplo.com/filme.mp4' },
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      parseRoomEvent(makeEvent('queue-advance', { ...validQueueAdvance, queue: { ...validQueueState, version: -2 } })),
+    ).toBeNull();
+    expect(parseRoomEvent(makeEvent('queue-advance', { ...validQueueAdvance, next: null }))).not.toBeNull();
+    expect(
+      parseRoomEvent(
+        makeEvent('room-state', {
+          mode: 'watch',
+          media: null,
+          link: null,
+          queue: { ...validQueueState, updatedBy: '' },
+        }),
+      ),
+    ).toBeNull();
   });
 
   it('rejeita mídia e links que não correspondem ao provedor classificado', () => {

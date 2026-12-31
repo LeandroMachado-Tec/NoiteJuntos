@@ -1,6 +1,7 @@
-import type { MediaSelection, Mode, LinkSelection } from '../types';
+import type { MediaSelection, Mode, LinkSelection, QueueItem, WatchQueueState } from '../types';
 import { validateLinkSelection, validateMediaSelection } from './media';
 import type { SyncPayload } from './sync';
+import { MAX_MEDIA_KEY_LENGTH } from './queue';
 
 export type SyncAction = SyncPayload['action'];
 
@@ -32,6 +33,17 @@ export interface RoomStatePayload {
   mode: Mode;
   media: MediaSelection | null;
   link: LinkSelection | null;
+  queue?: WatchQueueState;
+}
+
+/** Transição atômica da fila: quem sai, o que entra e a fila já sem o próximo. */
+export interface QueueAdvancePayload {
+  /** Chave do vídeo que estava tocando quando o avanço foi pedido. */
+  fromKey: string;
+  /** Próximo vídeo (ou null se a fila ficou vazia). */
+  next: MediaSelection | null;
+  /** Novo estado da fila, já com o próximo removido e votos zerados. */
+  queue: WatchQueueState;
 }
 
 export interface RoomEventPayloads {
@@ -41,6 +53,8 @@ export interface RoomEventPayloads {
   'voice-signal': SignalPayload;
   'voice-state': VoiceStatePayload;
   'media-state': MediaStatePayload;
+  'queue-state': WatchQueueState;
+  'queue-advance': QueueAdvancePayload;
   mode: { mode: Mode };
   media: MediaSelection;
   link: LinkSelection;
@@ -61,6 +75,8 @@ export const ROOM_EVENT_KINDS: RoomEventKind[] = [
   'voice-signal',
   'voice-state',
   'media-state',
+  'queue-state',
+  'queue-advance',
   'mode',
   'media',
   'link',
@@ -75,6 +91,8 @@ export const ROOM_EVENT_KINDS: RoomEventKind[] = [
 export const ORDERED_EVENT_KINDS: ReadonlySet<RoomEventKind> = new Set<RoomEventKind>([
   'sync',
   'media-state',
+  'queue-state',
+  'queue-advance',
   'mode',
   'media',
   'link',
@@ -190,6 +208,70 @@ function validateVoiceStatePayload(value: unknown): VoiceStatePayload | null {
   return { active: value.active, muted: value.muted };
 }
 
+function validateQueueItem(value: unknown): QueueItem | null {
+  if (!isRecord(value)) return null;
+  if (!isId(value.id)) return null;
+  const media = validateMediaSelection(value.media);
+  if (!media) return null;
+  if (!isId(value.addedById)) return null;
+  if (typeof value.addedByName !== 'string') return null;
+  const addedByName = value.addedByName.replace(/\s+/g, ' ').trim();
+  if (!addedByName || addedByName.length > 32) return null;
+  if (!isFiniteNumber(value.addedAt) || value.addedAt <= 0) return null;
+  return { id: value.id, media, addedById: value.addedById, addedByName, addedAt: value.addedAt };
+}
+
+const MAX_QUEUE_ITEMS = 50;
+
+function validateQueueState(value: unknown): WatchQueueState | null {
+  if (!isRecord(value)) return null;
+  if (
+    typeof value.version !== 'number' ||
+    !Number.isInteger(value.version) ||
+    value.version < 0 ||
+    value.version > 1_000_000
+  ) {
+    return null;
+  }
+  if (!isId(value.updatedBy)) return null;
+  if (!Array.isArray(value.items) || value.items.length > MAX_QUEUE_ITEMS) return null;
+  const items: QueueItem[] = [];
+  const itemIds = new Set<string>();
+  for (const raw of value.items) {
+    const item = validateQueueItem(raw);
+    if (!item || itemIds.has(item.id)) return null;
+    itemIds.add(item.id);
+    items.push(item);
+  }
+  if (!Array.isArray(value.votes) || value.votes.length > 4) return null;
+  const votes: string[] = [];
+  for (const raw of value.votes) {
+    if (!isId(raw) || votes.includes(raw)) return null;
+    votes.push(raw);
+  }
+  if (typeof value.votesFor !== 'string' || value.votesFor.length > MAX_MEDIA_KEY_LENGTH) return null;
+  return {
+    version: value.version,
+    updatedBy: value.updatedBy,
+    items,
+    votes,
+    votesFor: value.votesFor,
+  };
+}
+
+function validateQueueAdvancePayload(value: unknown): QueueAdvancePayload | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.fromKey !== 'string' || value.fromKey.length > MAX_MEDIA_KEY_LENGTH) return null;
+  let next: MediaSelection | null = null;
+  if (value.next !== null && value.next !== undefined) {
+    next = validateMediaSelection(value.next);
+    if (!next) return null;
+  }
+  const queue = validateQueueState(value.queue);
+  if (!queue) return null;
+  return { fromKey: value.fromKey, next, queue };
+}
+
 function validateRoomStatePayload(value: unknown): RoomStatePayload | null {
   if (!isRecord(value) || !isMode(value.mode)) return null;
   let media: MediaSelection | null = null;
@@ -202,7 +284,15 @@ function validateRoomStatePayload(value: unknown): RoomStatePayload | null {
     link = validateLinkSelection(value.link);
     if (!link) return null;
   }
-  return { mode: value.mode, media, link };
+  let queue: WatchQueueState | undefined;
+  if (value.queue !== null && value.queue !== undefined) {
+    const parsedQueue = validateQueueState(value.queue);
+    if (!parsedQueue) return null;
+    queue = parsedQueue;
+  }
+  const result: RoomStatePayload = { mode: value.mode, media, link };
+  if (queue) result.queue = queue;
+  return result;
 }
 
 function validatePayload(kind: RoomEventKind, value: unknown): unknown | null {
@@ -220,6 +310,10 @@ function validatePayload(kind: RoomEventKind, value: unknown): unknown | null {
       return validateVoiceStatePayload(value);
     case 'media-state':
       return validateMediaStatePayload(value);
+    case 'queue-state':
+      return validateQueueState(value);
+    case 'queue-advance':
+      return validateQueueAdvancePayload(value);
     case 'mode':
       return isMode(value.mode) ? { mode: value.mode } : null;
     case 'media':

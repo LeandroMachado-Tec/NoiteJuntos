@@ -33,6 +33,8 @@ import { YouTubePlayer } from './players/YouTubePlayer';
 import { VimeoPlayer } from './players/VimeoPlayer';
 import type { PlayerCallbacks, WatchAdapter } from './players/types';
 import { useControlsVisibility } from '../hooks/useControlsVisibility';
+import { mediaKey as buildMediaKey } from '../lib/queue';
+import { QueuePanel } from './QueuePanel';
 
 interface WatchModeProps {
   session: RoomSession;
@@ -71,9 +73,7 @@ function providerLabel(media: MediaSelection): string {
 }
 
 export function WatchMode({ session, media }: WatchModeProps) {
-  const mediaKey = media
-    ? `${media.provider}|${media.providerId ?? ''}|${media.providerHash ?? ''}|${media.url}`
-    : '';
+  const mediaKey = buildMediaKey(media);
 
   const [playerNonce, setPlayerNonce] = useState(0);
   const [ready, setReady] = useState(false);
@@ -247,6 +247,36 @@ export function WatchMode({ session, media }: WatchModeProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.syncRequest, ready]);
 
+  // Inicia automaticamente o próximo vídeo da fila. Apenas o líder de
+  // sincronização toca e envia o comando; o outro lado acompanha pelo sync.
+  useEffect(() => {
+    if (!ready || !media) return;
+    const adapter = adapterRef.current;
+    if (!adapter) return;
+    if (!session.consumeAutoPlay(mediaKey)) return;
+    if (!session.isSyncLeader) return;
+    const now = Date.now();
+    ignorePlayPauseUntilRef.current = now + 1500;
+    setBlocked(false);
+    try {
+      const result = adapter.play();
+      if (result && typeof (result as Promise<void>).catch === 'function') {
+        void (result as Promise<void>).catch((error: unknown) => {
+          if (isAutoplayBlocked(error)) setBlocked(true);
+        });
+      }
+    } catch (error) {
+      if (isAutoplayBlocked(error)) setBlocked(true);
+    }
+    session.sendSync({
+      action: 'play',
+      position: adapter.getPosition(),
+      referenceTime: now,
+      playing: true,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, mediaKey, session.isSyncLeader]);
+
   // Batimento do líder: corrige desvios acumulados sem alternar play/pause.
   useEffect(() => {
     if (!ready || !playing || !otherOnline || !session.isSyncLeader) return;
@@ -405,6 +435,9 @@ export function WatchMode({ session, media }: WatchModeProps) {
     onEnded: (position) => {
       setPlaying(false);
       setCurrentTime(position);
+      // Se houver próximo vídeo na fila, avança automaticamente (sem pausar o
+      // vídeo novo com um comando de pausa atrasado).
+      if (session.handleVideoEnded(mediaKey)) return;
       const now = Date.now();
       if (now >= ignorePlayPauseUntilRef.current) {
         ignorePlayPauseUntilRef.current = now + 600;
@@ -417,31 +450,35 @@ export function WatchMode({ session, media }: WatchModeProps) {
 
   if (!media) {
     return (
-      <section className="panel empty-state" aria-labelledby="watch-empty-title">
-        <div className="empty-icon" aria-hidden="true">
-          <Tv size={28} />
-        </div>
-        <h2 id="watch-empty-title">Escolham algo para assistir</h2>
-        <p>
-          Cada pessoa reproduz o vídeo no próprio dispositivo. Vocês podem usar um link direto de mídia
-          autorizada, um vídeo do YouTube ou do Vimeo, ou compartilhar a tela.
-        </p>
-        <div className="button-row button-row--center">
-          <button type="button" className="btn btn--primary" onClick={() => session.changeMode('link')}>
-            <Link2 size={18} aria-hidden="true" />
-            Escolher um link
-          </button>
-          <button type="button" className="btn btn--ghost" onClick={() => session.changeMode('screen')}>
-            <MonitorUp size={18} aria-hidden="true" />
-            Compartilhar tela
-          </button>
-        </div>
-        <p className="hint-line">
-          <ShieldCheck size={16} aria-hidden="true" />
-          Os dois precisam ter acesso legítimo à fonte escolhida. O Noite Juntos não hospeda nem retransmite filmes
-          ou séries.
-        </p>
-      </section>
+      <div className="watch-mode">
+        <section className="panel empty-state" aria-labelledby="watch-empty-title">
+          <div className="empty-icon" aria-hidden="true">
+            <Tv size={28} />
+          </div>
+          <h2 id="watch-empty-title">Escolham algo para assistir</h2>
+          <p>
+            Cada pessoa reproduz o vídeo no próprio dispositivo. Vocês podem usar um link direto de mídia
+            autorizada, um vídeo do YouTube ou do Vimeo, ou compartilhar a tela. Também dá para montar uma fila
+            de vídeos e assistir em sequência.
+          </p>
+          <div className="button-row button-row--center">
+            <button type="button" className="btn btn--primary" onClick={() => session.changeMode('link')}>
+              <Link2 size={18} aria-hidden="true" />
+              Escolher um link
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => session.changeMode('screen')}>
+              <MonitorUp size={18} aria-hidden="true" />
+              Compartilhar tela
+            </button>
+          </div>
+          <p className="hint-line">
+            <ShieldCheck size={16} aria-hidden="true" />
+            Os dois precisam ter acesso legítimo à fonte escolhida. O Noite Juntos não hospeda nem retransmite
+            filmes ou séries.
+          </p>
+        </section>
+        <QueuePanel session={session} />
+      </div>
     );
   }
 
@@ -681,6 +718,8 @@ export function WatchMode({ session, media }: WatchModeProps) {
         </div>
         {isScrubbing && <span className="sr-only">Ajustando posição para {formatClock(timelineValue)}</span>}
       </div>
+
+      <QueuePanel session={session} />
 
       <p className="watch-footnote">
         <ShieldCheck size={16} aria-hidden="true" />

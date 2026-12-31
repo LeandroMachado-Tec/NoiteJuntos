@@ -7,16 +7,15 @@ import {
   Lock,
   MessageCircle,
   MonitorUp,
-  Play,
   Plus,
   ShieldCheck,
   Sparkles,
   Tv,
   Users,
 } from 'lucide-react';
-import { Brand } from '../components/Brand';
 import { ConfigNotice } from '../components/ConfigNotice';
-import { ThemeToggle } from '../components/ThemeToggle';
+import { SiteFooter } from '../components/SiteFooter';
+import { SiteHeader } from '../components/SiteHeader';
 import { appEnv } from '../lib/env';
 import { getSupabase } from '../lib/supabase';
 import { ensureAnonymousSession } from '../services/auth';
@@ -78,10 +77,7 @@ export function HomePage() {
 
   return (
     <div className="page home-page">
-      <header className="topbar">
-        <Brand subtitle="assistir juntos, à distância" />
-        <ThemeToggle />
-      </header>
+      <SiteHeader subtitle="assistir juntos, à distância" />
 
       <main className="home-main">
         <section className="hero" aria-labelledby="hero-title">
@@ -297,12 +293,7 @@ export function HomePage() {
         </section>
       </main>
 
-      <footer className="site-footer">
-        <span className="brand__name">Noite Juntos</span>
-        <span>
-          Site estático para GitHub Pages · <Play size={12} aria-hidden="true" /> feito para assistir a dois
-        </span>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

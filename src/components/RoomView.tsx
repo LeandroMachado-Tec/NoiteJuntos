@@ -21,10 +21,10 @@ import { useRoomSession } from '../hooks/useRoomSession';
 import { buildInviteUrl, formatInviteCode, relativeExpiry } from '../lib/format';
 import { getSupabase } from '../lib/supabase';
 import { closeRoom, leaveRoom, RoomAccessError } from '../services/rooms';
-import { Brand } from './Brand';
 import { ChatPanel } from './ChatPanel';
 import { HistoryPanel } from './HistoryPanel';
 import { Participants } from './Participants';
+import { SiteHeader } from './SiteHeader';
 import { WatchMode } from './WatchMode';
 import { ScreenShareMode } from './ScreenShareMode';
 import { LinkMode } from './LinkMode';
@@ -41,19 +41,24 @@ type ConfirmKind = 'leave' | 'close' | null;
 
 const CONNECTION_META: Record<
   ConnectionStatus,
-  { text: string; tone: 'ok' | 'warn' | 'danger' | 'neutral'; busy?: boolean }
+  { text: string; short: string; tone: 'ok' | 'warn' | 'danger' | 'neutral'; busy?: boolean }
 > = {
-  waiting: { text: 'Aguardando a outra pessoa', tone: 'warn' },
-  connecting: { text: 'Conectando à sala…', tone: 'neutral', busy: true },
-  connected: { text: 'Vocês estão conectados', tone: 'ok' },
-  reconnecting: { text: 'Reconectando…', tone: 'warn', busy: true },
-  disconnected: { text: 'Sem conexão com a sala', tone: 'danger' },
+  waiting: { text: 'Aguardando a outra pessoa', short: 'Aguardando', tone: 'warn' },
+  connecting: { text: 'Conectando à sala…', short: 'Conectando', tone: 'neutral', busy: true },
+  connected: { text: 'Vocês estão conectados', short: 'Conectados', tone: 'ok' },
+  reconnecting: { text: 'Reconectando…', short: 'Reconectando', tone: 'warn', busy: true },
+  disconnected: { text: 'Sem conexão com a sala', short: 'Sem conexão', tone: 'danger' },
 };
 
 function ConnectionChip({ status }: { status: ConnectionStatus }) {
   const meta = CONNECTION_META[status];
   return (
-    <span className={`status-chip status-chip--${meta.tone}`} role="status" aria-live="polite">
+    <span
+      className={`status-chip status-chip--${meta.tone}`}
+      role="status"
+      aria-live="polite"
+      title={meta.text}
+    >
       {meta.busy ? (
         <LoaderCircle className="spin" size={15} aria-hidden="true" />
       ) : status === 'connected' ? (
@@ -65,7 +70,10 @@ function ConnectionChip({ status }: { status: ConnectionStatus }) {
       ) : (
         <Clock size={15} aria-hidden="true" />
       )}
-      {meta.text}
+      <span className="status-chip__full">{meta.text}</span>
+      <span className="status-chip__short" aria-hidden="true">
+        {meta.short}
+      </span>
     </span>
   );
 }
@@ -248,20 +256,23 @@ export function RoomView({ access, userId, displayName, onClosed, onLeft }: Room
 
   return (
     <div className="page room-page">
-      <header className="topbar topbar--room">
-        <Brand to="/" />
-        <div className="topbar__actions">
-          <ConnectionChip status={session.connection} />
-          <button
-            type="button"
-            className="btn btn--ghost btn--sm leave-btn"
-            onClick={() => setConfirm(isHost ? 'close' : 'leave')}
-          >
-            {isHost ? <DoorOpen size={17} aria-hidden="true" /> : <LogOut size={17} aria-hidden="true" />}
-            <span>{isHost ? 'Encerrar sala' : 'Sair da sala'}</span>
-          </button>
-        </div>
-      </header>
+      <SiteHeader
+        actions={
+          <>
+            <ConnectionChip status={session.connection} />
+            <button
+              type="button"
+              className="btn btn--ghost btn--sm leave-btn"
+              onClick={() => setConfirm(isHost ? 'close' : 'leave')}
+              aria-label={isHost ? 'Encerrar sala' : 'Sair da sala'}
+              title={isHost ? 'Encerrar sala' : 'Sair da sala'}
+            >
+              {isHost ? <DoorOpen size={17} aria-hidden="true" /> : <LogOut size={17} aria-hidden="true" />}
+              <span className="leave-btn__label">{isHost ? 'Encerrar sala' : 'Sair da sala'}</span>
+            </button>
+          </>
+        }
+      />
 
       <main className="room-main">
         <section className="room-intro" aria-labelledby="room-title">

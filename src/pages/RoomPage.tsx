@@ -18,9 +18,8 @@ import { getSupabase } from '../lib/supabase';
 import { ensureAnonymousSession } from '../services/auth';
 import { joinRoom, RoomAccessError } from '../services/rooms';
 import { friendlyAuthError } from '../lib/errors';
-import { Brand } from '../components/Brand';
 import { RoomView } from '../components/RoomView';
-import { ThemeToggle } from '../components/ThemeToggle';
+import { SiteHeader } from '../components/SiteHeader';
 
 type LoadState =
   | { phase: 'loading' }
@@ -138,12 +137,7 @@ export function RoomPage() {
 
   const retry = () => setAttempt((value) => value + 1);
 
-  const header = (
-    <header className="topbar topbar--simple">
-      <Brand to="/" />
-      <ThemeToggle />
-    </header>
-  );
+  const header = <SiteHeader />;
 
   if (ended && load.phase === 'ready') {
     const hostClosed = ended === 'closed-by-host';

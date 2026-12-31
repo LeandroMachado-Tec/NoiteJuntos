@@ -2,7 +2,7 @@
 
 Um espaço privado para **duas pessoas assistirem juntas à distância**, cada uma no seu próprio dispositivo. O app é um frontend estático (React + TypeScript + Vite) que usa o Supabase Realtime apenas para presença, sinalização e eventos pequenos; a mídia ao vivo (tela e microfone) passa exclusivamente por WebRTC entre os dois navegadores.
 
-> Interface 100% em português do Brasil, pensada primeiro para celular, com tema escuro por padrão e tema claro opcional.
+> Interface 100% em português do Brasil, pensada primeiro para celular, com tema escuro por padrão e tema claro opcional. A barra superior fixa traz um menu à direita com o seletor de tema, a página **Sobre** (`#/sobre`) e a página **Links compatíveis** (`#/links-compativeis`).
 
 ---
 
@@ -307,19 +307,25 @@ npm test
 │  ├─ main.tsx / App.tsx        # entrada e rotas (HashRouter)
 │  ├─ types.ts                  # tipos compartilhados
 │  ├─ pages/
-│  │  ├─ HomePage.tsx           # criar sala, entrar por código, tema
-│  │  └─ RoomPage.tsx           # carrega/cria a sala, erros e estados
+│  │  ├─ HomePage.tsx           # criar sala, entrar por código
+│  │  ├─ RoomPage.tsx           # carrega/cria a sala, erros e estados
+│  │  ├─ AboutPage.tsx          # página Sobre (/#/sobre)
+│  │  └─ CompatibleLinksPage.tsx # guia de links e plataformas compatíveis (/#/links-compativeis)
 │  ├─ components/
-│  │  ├─ RoomView.tsx           # casca da sala: topbar, convite, abas, modal, toast
+│  │  ├─ RoomView.tsx           # casca da sala: menu, convite, abas, modal, toast
+│  │  ├─ SiteHeader.tsx         # barra superior fixa (marca + ações + menu)
+│  │  ├─ SiteMenu.tsx           # menu à direita: tema, Sobre e Links compatíveis
+│  │  ├─ SiteFooter.tsx         # rodapé com links do site
 │  │  ├─ WatchMode.tsx          # vídeo sincronizado + controles locais
 │  │  ├─ QueuePanel.tsx         # fila de vídeos, votação e skip do anfitrião
 │  │  ├─ HistoryPanel.tsx       # histórico de vídeos vistos na sala
 │  │  ├─ ScreenShareMode.tsx    # compartilhar tela (iniciar/parar, mic, volume)
 │  │  ├─ LinkMode.tsx           # escolher link/site
-│  │  ├─ ChatPanel.tsx / Participants.tsx / Brand.tsx / ThemeToggle.tsx / ConfigNotice.tsx
+│  │  ├─ ChatPanel.tsx / Participants.tsx / Brand.tsx / ConfigNotice.tsx
 │  │  └─ players/               # DirectPlayer, YouTubePlayer, VimeoPlayer
 │  ├─ hooks/
 │  │  ├─ useRoomSession.ts      # presença, eventos, chat, modo, mídia/link, fila e histórico
+│  │  ├─ useTheme.ts            # tema claro/escuro persistido em localStorage
 │  │  ├─ usePeerMedia.ts        # WebRTC: offer/answer/ICE, reconexão, caminho relay
 │  │  ├─ useVoiceChat.ts        # conexão WebRTC separada para o microfone
 │  │  └─ useControlsVisibility.ts / useFullscreen.ts

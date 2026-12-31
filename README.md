@@ -83,7 +83,7 @@ Se o arquivo direto falhar (CORS, codec, endereço fora do ar), o player mostra 
 ### Chat e sala
 
 - A sala tem no máximo **2 pessoas** (anfitrião + convidado).
-- Convite por **código numérico aleatório de 10 dígitos** ou pelo link com `#/sala/<codigo>`. Códigos legados de 24 hex continuam aceitos até as salas antigas expirarem.
+- Convite por **código numérico aleatório de 10 dígitos** ou pelo link com `#/sala/<codigo>`. Códigos legados de 24 hex foram descontinuados e não são mais aceitos.
 - Estados da conexão: `aguardando`, `conectando`, `conectado`, `reconectando`, `desconectado`, com mensagens em português para sala cheia, sala expirada, sala encerrada ou sem conexão.
 - Chat de texto opcional, só em memória (não é gravado).
 - Histórico de vídeos sincronizados vistos na sala, guardado enquanto a sala existir e apagado quando ela é encerrada.
@@ -175,7 +175,7 @@ Assinaturas (todas retornam `jsonb` exceto onde indicado):
 | RPC | Retorno | Regras |
 | --- | --- | --- |
 | `create_room(p_title text default null)` | `{ id, inviteCode, ownerId, title, role: 'host', expiresAt, joinedAt }` | Cria sala com código numérico aleatório de 10 dígitos, expira em 12 h; título até 80 caracteres. |
-| `join_room(p_code text)` | `{ id, inviteCode, ownerId, title, role, expiresAt, joinedAt }` | Código normalizado (só dígitos; códigos legados de 24 hex aceitos em minúsculas). Erros: `ROOM_NOT_FOUND`, `ROOM_CLOSED`, `ROOM_EXPIRED`, `ROOM_FULL`, `NOT_AUTHENTICATED`. **Idempotente** para quem já é membro (recarregar a página não consome vaga). |
+| `join_room(p_code text)` | `{ id, inviteCode, ownerId, title, role, expiresAt, joinedAt }` | Aceita somente código numérico de 10 dígitos (o frontend já envia normalizado, sem separadores). Erros: `ROOM_NOT_FOUND`, `ROOM_CLOSED`, `ROOM_EXPIRED`, `ROOM_FULL`, `NOT_AUTHENTICATED`. **Idempotente** para quem já é membro (recarregar a página não consome vaga). |
 | `leave_room(p_room_id uuid)` | `void` | Convidado sai e libera a vaga. Se quem sai for o anfitrião, a sala é encerrada (`closed_at`), o histórico de vídeos da sala é apagado e todos os membros são removidos. |
 | `close_room(p_room_id uuid)` | `void` | Só o anfitrião; marca `closed_at`, apaga o histórico de vídeos da sala e remove todos os membros (revoga o acesso ao canal). |
 | `list_room_watch_history(p_room_id uuid)` | `jsonb` (lista) | Só membros da sala ativa; retorna os vídeos vistos, do mais recente para o mais antigo. |
@@ -285,7 +285,7 @@ Os testes unitários cobrem a lógica crítica sem precisar de navegador nem de 
 - `src/lib/media.test.ts` — classificação de links (YouTube, Vimeo, mídia direta, externo), normalização de URLs e rejeição de esquemas perigosos como `javascript:`.
 - `src/lib/queue.test.ts` — fila de vídeos, votação de skip e avanço idempotente.
 - `src/lib/history.test.ts` — mescla, ordenação, deduplicação e limite do histórico de vídeos vistos.
-- `src/lib/format.test.ts` — normalização e formatação do convite de 10 dígitos e dos códigos legados de 24 hex.
+- `src/lib/format.test.ts` — normalização e formatação do convite numérico de 10 dígitos, incluindo a rejeição de códigos legados de 24 hex.
 
 ```bash
 npm test
@@ -359,7 +359,7 @@ O Noite Juntos foi desenhado para assistir a conteúdo **ao qual vocês já têm
 Proteções implementadas:
 
 - Sem chaves secretas no frontend; a chave pública é validada e o app recusa `service_role`.
-- Código de convite numérico aleatório de 10 dígitos (10 bilhões de combinações) gerado no Postgres com bytes criptográficos; ID interno da sala é UUID, usado como tópico do canal privado. Códigos legados de 24 hex são aceitos apenas para as salas antigas ainda ativas.
+- Código de convite numérico aleatório de 10 dígitos (10 bilhões de combinações) gerado no Postgres com bytes criptográficos; ID interno da sala é UUID, usado como tópico do canal privado. Códigos legados de 24 hex foram descontinuados e não são aceitos pelo banco nem pelo frontend.
 - RLS nas tabelas e em `realtime.messages`; nenhuma escrita direta em tabelas (somente RPCs). O histórico só é acessível por membros da sala ativa e é apagado ao encerrar a sala (e por `on delete cascade` quando a sala é removida na limpeza).
 - `join_room` serializado por lock e limitado a 2 membros; expiração de 12 h; encerramento revoga o acesso removendo os membros.
 - Links aceitos apenas com `http:`/`https:`; títulos são exibidos como texto (sem HTML).

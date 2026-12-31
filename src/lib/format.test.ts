@@ -16,10 +16,11 @@ describe('normalizeInviteCode', () => {
     expect(normalizeInviteCode('https://exemplo.github.io/NoiteJuntos/#/sala/1234567890')).toBe('1234567890');
   });
 
-  it('aceita códigos legados de 24 hex em maiúsculas ou com separadores', () => {
-    expect(normalizeInviteCode(LEGACY_CODE.toUpperCase())).toBe(LEGACY_CODE);
-    expect(normalizeInviteCode('0123-4567-89AB-CDEF-0123-4567')).toBe(LEGACY_CODE);
-    expect(normalizeInviteCode(`https://exemplo.github.io/NoiteJuntos/#/sala/${LEGACY_CODE}`)).toBe(LEGACY_CODE);
+  it('rejeita códigos legados de 24 hex', () => {
+    expect(normalizeInviteCode(LEGACY_CODE)).toBeNull();
+    expect(normalizeInviteCode(LEGACY_CODE.toUpperCase())).toBeNull();
+    expect(normalizeInviteCode('0123-4567-89AB-CDEF-0123-4567')).toBeNull();
+    expect(normalizeInviteCode(`https://exemplo.github.io/NoiteJuntos/#/sala/${LEGACY_CODE}`)).toBeNull();
   });
 
   it('rejeita tamanhos e caracteres inválidos', () => {
@@ -38,9 +39,5 @@ describe('formatInviteCode', () => {
     expect(formatInviteCode('1234567890')).toBe('12345-67890');
     expect(formatInviteCode('12345-67890')).toBe('12345-67890');
     expect(formatInviteCode('0000012345')).toBe('00000-12345');
-  });
-
-  it('mantém o formato legado em grupos de 4 para 24 hex', () => {
-    expect(formatInviteCode(LEGACY_CODE)).toBe('0123-4567-89AB-CDEF-0123-4567');
   });
 });

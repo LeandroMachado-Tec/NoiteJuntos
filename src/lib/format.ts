@@ -1,8 +1,5 @@
 export const INVITE_CODE_LENGTH = 10;
-export const LEGACY_INVITE_CODE_LENGTH = 24;
-// Novos convites têm 10 dígitos numéricos; códigos legados de 24 hex continuam
-// aceitos para não invalidar salas criadas antes da mudança.
-const INVITE_CODE_PATTERN = /^(?:[0-9]{10}|[0-9a-f]{24})$/;
+const INVITE_CODE_PATTERN = /^[0-9]{10}$/;
 
 /** Extrai um código de convite de um texto colado (código, link ou URL com hash). */
 export function normalizeInviteCode(input: string): string | null {
@@ -18,14 +15,11 @@ export function normalizeInviteCode(input: string): string | null {
 
 /**
  * Formata o código para leitura sem alterar o valor normalizado: 10 dígitos em
- * grupos de 5 (ex.: 12345-67890); 24 hex legados em grupos de 4.
+ * grupos de 5 (ex.: 12345-67890).
  */
 export function formatInviteCode(code: string): string {
-  const normalized = normalizeInviteCode(code) ?? code.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-  if (normalized.length === INVITE_CODE_LENGTH) {
-    return normalized.replace(/(.{5})(?=.)/g, '$1-');
-  }
-  return normalized.replace(/(.{4})(?=.)/g, '$1-').toUpperCase();
+  const normalized = normalizeInviteCode(code) ?? code.replace(/[^0-9]/g, '');
+  return normalized.replace(/(.{5})(?=.)/g, '$1-');
 }
 
 export function buildInviteUrl(code: string): string {

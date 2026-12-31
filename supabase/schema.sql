@@ -13,7 +13,7 @@
 --     e encerramento.
 --   • Canais Realtime privados são autorizados por RLS em realtime.messages.
 --   • O código de convite é numérico, tem 10 dígitos aleatórios e o id da sala é UUID.
---     Códigos legados de 24 hex continuam aceitos até as salas antigas expirarem.
+--     Códigos legados de 24 hex foram descontinuados e não são mais aceitos.
 -- ═══════════════════════════════════════════════════════════════════════════
 
 create schema if not exists extensions;
@@ -58,7 +58,7 @@ create table if not exists public.rooms (
   id uuid primary key default extensions.gen_random_uuid(),
   invite_code text not null unique
     default public.generate_invite_code()
-    check (invite_code ~ '^([0-9]{10}|[0-9a-f]{24})$'),
+    check (invite_code ~ '^[0-9]{10}$'),
   owner_id uuid not null references auth.users (id) on delete cascade,
   title text check (title is null or char_length(title) <= 80),
   created_at timestamptz not null default now(),
@@ -67,13 +67,16 @@ create table if not exists public.rooms (
 );
 
 -- Atualiza instalações existentes (create table if not exists não altera
--- default nem constraint já criados). Salas antigas com 24 hex continuam válidas.
+-- default nem constraint já criados). Códigos legados de 24 hex foram
+-- descontinuados: salas antigas com esse formato são removidas para permitir
+-- a restrição definitiva de 10 dígitos.
 alter table public.rooms
   alter column invite_code set default public.generate_invite_code();
+delete from public.rooms where invite_code ~ '^[0-9a-f]{24}$';
 alter table public.rooms drop constraint if exists rooms_invite_code_check;
 alter table public.rooms
   add constraint rooms_invite_code_check
-  check (invite_code ~ '^([0-9]{10}|[0-9a-f]{24})$');
+  check (invite_code ~ '^[0-9]{10}$');
 
 create table if not exists public.room_members (
   room_id uuid not null references public.rooms (id) on delete cascade,
@@ -263,8 +266,9 @@ begin
 end;
 $$;
 
--- Entra em uma sala pelo código. Máximo de 2 membros, garantido com lock na sala.
--- É idempotente para quem já é membro (recarregar a página não consome vaga).
+-- Entra em uma sala pelo código numérico de 10 dígitos. Máximo de 2 membros,
+-- garantido com lock na sala. É idempotente para quem já é membro (recarregar
+-- a página não consome vaga).
 create or replace function public.join_room(p_code text)
 returns jsonb
 language plpgsql
@@ -282,8 +286,8 @@ begin
     raise exception 'NOT_AUTHENTICATED';
   end if;
 
-  v_code := lower(regexp_replace(coalesce(p_code, ''), '[^a-zA-Z0-9]', '', 'g'));
-  if v_code !~ '^([0-9]{10}|[0-9a-f]{24})$' then
+  v_code := btrim(coalesce(p_code, ''));
+  if v_code !~ '^[0-9]{10}$' then
     raise exception 'ROOM_NOT_FOUND';
   end if;
 

@@ -60,6 +60,7 @@ Se o arquivo direto falhar (CORS, codec, endereço fora do ar), o player mostra 
 **Histórico de vistos na sala**
 
 - Os vídeos sincronizados que começam a ser vistos ficam registrados no painel **“Vistos na sala”**, com título, provedor, quem estava assistindo e o horário.
+- Cada item do histórico tem o botão **“Voltar para a fila”**, que adiciona o vídeo de volta ao fim da fila (fica indisponível se ele já estiver na fila ou tocando no momento).
 - O histórico fica salvo **enquanto a sala existir** (inclusive se alguém recarregar a página ou entrar depois) e é **apagado junto com a sala** quando o anfitrião encerra ou a sala expira e é limpa pelo servidor.
 - O registro guarda apenas os metadados necessários (título, URL do vídeo, provedor, horário e nome de exibição de quem assistiu) — nunca o conteúdo da mídia.
 

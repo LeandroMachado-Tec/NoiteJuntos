@@ -29,11 +29,12 @@ Um espaço privado para **duas pessoas assistirem juntas à distância**, cada u
 
 ### 1. Vídeo sincronizado
 
-Cada pessoa reproduz a própria mídia no próprio dispositivo — nada de vídeo trafega entre vocês. O app sincroniza **play, pausa e avanço (seek)** com:
+Cada pessoa reproduz a própria mídia no próprio dispositivo — nada de vídeo trafega entre vocês. O app sincroniza **play, pausa, avanço (seek) e, no YouTube, a velocidade de reprodução** com:
 
-- tipo de ação (`play`, `pause`, `seek`),
+- tipo de ação (`play`, `pause`, `seek`, `state`, `tick`),
 - posição em segundos,
 - horário de referência e estimativa de diferença entre os relógios dos dois dispositivos,
+- velocidade de reprodução (1 = normal; ausente equivale a 1),
 - número de sequência (eventos antigos são descartados; uma nova sessão de quem envia reinicia a sequência).
 
 A correção de desvio é conservadora: pequenos atrasos **não** alternam play/pause. Só há `seek` quando a diferença passa do limite (0,75 s para comandos explícitos, 0,9 s para o batimento periódico do líder, 0,2 s para um seek explícito), com espera mínima de 1,5 s entre correções — exceto em desvios grandes (> 3 s), que são corrigidos na hora. O batimento (`tick`) nunca muda play/pause. O volume é sempre local e fica salvo no navegador.
@@ -48,6 +49,16 @@ Players suportados:
 | Outros sites | — | Use o modo **Escolher link** |
 
 Se o arquivo direto falhar (CORS, codec, endereço fora do ar), o player mostra um aviso compreensível em vez de tentar contornar o problema.
+
+**Opções do YouTube**
+
+Quando a mídia atual é um vídeo do YouTube, a barra de controles (no celular, no computador e em tela cheia) ganha o botão **Opções do YouTube**, com:
+
+- **Qualidade do vídeo** — **só neste dispositivo**. A escolha é uma sugestão para o player oficial; o YouTube pode ajustar sozinho conforme a conexão e o tamanho do player, e a qualidade não é sincronizada com a outra pessoa.
+- **Legendas (CC)** — **só neste dispositivo**, com liga/desliga e escolha de idioma quando o vídeo lista faixas. Cada pessoa escolhe as suas; faixas automáticas podem variar.
+- **Velocidade de reprodução** — **para os dois**. Mudar a velocidade altera o player das duas pessoas e entra no cálculo de sincronização (a posição avança proporcionalmente à velocidade); ao trocar de vídeo, ela volta a 1×. As velocidades disponíveis vêm do player do YouTube.
+
+O painel também tem o atalho **Abrir no YouTube** e indica em cada opção se ela vale só no seu dispositivo ou para os dois participantes.
 
 **Fila de vídeos**
 

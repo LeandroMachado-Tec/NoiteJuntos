@@ -25,16 +25,18 @@ import type { RoomSession } from '../hooks/useRoomSession';
 import {
   clampPosition,
   computeTargetPosition,
+  normalizePlaybackRate,
   planSyncCorrection,
 } from '../lib/sync';
 import { formatClock } from '../lib/format';
 import { DirectPlayer } from './players/DirectPlayer';
 import { YouTubePlayer } from './players/YouTubePlayer';
 import { VimeoPlayer } from './players/VimeoPlayer';
-import type { PlayerCallbacks, WatchAdapter } from './players/types';
+import type { PlayerCallbacks, WatchAdapter, YouTubeController } from './players/types';
 import { useControlsVisibility } from '../hooks/useControlsVisibility';
 import { mediaKey as buildMediaKey } from '../lib/queue';
 import { QueuePanel } from './QueuePanel';
+import { YouTubeSettingsMenu } from './YouTubeSettingsMenu';
 
 interface WatchModeProps {
   session: RoomSession;
@@ -89,6 +91,9 @@ export function WatchMode({ session, media }: WatchModeProps) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenAvailable, setFullscreenAvailable] = useState(false);
   const [isScrubbing, setIsScrubbing] = useState(false);
+  const [youtubeController, setYoutubeController] = useState<YouTubeController | null>(null);
+  const [youtubeMenuOpen, setYoutubeMenuOpen] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
 
   const {
     visible: watchControlsVisible,
@@ -106,6 +111,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
   const lastAppliedSyncKeyRef = useRef<string | null>(null);
   const lastAppliedRequestKeyRef = useRef<string | null>(null);
   const scrubbingRef = useRef<number | null>(null);
+  const playbackRateRef = useRef(1);
   const playingRef = useRef(playing);
   playingRef.current = playing;
 
@@ -131,6 +137,18 @@ export function WatchMode({ session, media }: WatchModeProps) {
     lastAppliedRequestKeyRef.current = null;
   }, [mediaKey, playerNonce]);
 
+  // A velocidade sincronizada vale por vídeo; ao trocar de mídia volta ao normal.
+  useEffect(() => {
+    playbackRateRef.current = 1;
+    setPlaybackRate(1);
+    setYoutubeMenuOpen(false);
+    setYoutubeController(null);
+  }, [mediaKey]);
+
+  useEffect(() => {
+    if (watchControlsLocked) setYoutubeMenuOpen(false);
+  }, [watchControlsLocked]);
+
   useEffect(() => {
     try {
       window.localStorage.setItem('noitejuntos:volume', String(volume));
@@ -148,7 +166,9 @@ export function WatchMode({ session, media }: WatchModeProps) {
   }, []);
 
   useEffect(() => {
-    if (ready) adapterRef.current?.setVolume(volume, muted);
+    if (!ready) return;
+    adapterRef.current?.setVolume(volume, muted);
+    if (playbackRateRef.current !== 1) adapterRef.current?.setPlaybackRate?.(playbackRateRef.current);
   }, [ready, volume, muted]);
 
   // Quando o player fica pronto, pede o estado atual ao outro participante.
@@ -162,6 +182,12 @@ export function WatchMode({ session, media }: WatchModeProps) {
     const now = Date.now();
     const payload = sync.payload;
     const clockOffsetMs = session.getClockOffsetMs(sync.senderId);
+    const remoteRate = normalizePlaybackRate(payload.rate);
+    if (Math.abs(remoteRate - playbackRateRef.current) >= 0.001) {
+      playbackRateRef.current = remoteRate;
+      setPlaybackRate(remoteRate);
+      adapter.setPlaybackRate?.(remoteRate);
+    }
     const target = computeTargetPosition({
       action: payload.action,
       position: payload.position,
@@ -169,6 +195,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
       referenceTime: payload.referenceTime,
       now,
       clockOffsetMs,
+      rate: remoteRate,
     });
     const plan = planSyncCorrection({
       action: payload.action,
@@ -242,6 +269,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
       position: adapter.getPosition(),
       referenceTime: Date.now(),
       playing: !adapter.isPaused(),
+      rate: playbackRateRef.current,
     });
     session.clearSyncRequest();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -273,6 +301,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
       position: adapter.getPosition(),
       referenceTime: now,
       playing: true,
+      rate: playbackRateRef.current,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, mediaKey, session.isSyncLeader]);
@@ -288,6 +317,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
         position: adapter.getPosition(),
         referenceTime: Date.now(),
         playing: true,
+        rate: playbackRateRef.current,
       });
     }, 4000);
     return () => window.clearInterval(timer);
@@ -300,6 +330,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
     setPlayerError(null);
     setBuffering(false);
     adapter.setVolume(volume, muted);
+    if (playbackRateRef.current !== 1) adapter.setPlaybackRate?.(playbackRateRef.current);
   }
 
   function clearPlayer(message: string) {
@@ -330,11 +361,23 @@ export function WatchMode({ session, media }: WatchModeProps) {
       } catch (error) {
         if (isAutoplayBlocked(error)) setBlocked(true);
       }
-      session.sendSync({ action: 'play', position: adapter.getPosition(), referenceTime: now, playing: true });
+      session.sendSync({
+        action: 'play',
+        position: adapter.getPosition(),
+        referenceTime: now,
+        playing: true,
+        rate: playbackRateRef.current,
+      });
     } else {
       ignorePlayPauseUntilRef.current = now + 1500;
       adapter.pause();
-      session.sendSync({ action: 'pause', position: adapter.getPosition(), referenceTime: now, playing: false });
+      session.sendSync({
+        action: 'pause',
+        position: adapter.getPosition(),
+        referenceTime: now,
+        playing: false,
+        rate: playbackRateRef.current,
+      });
     }
   }
 
@@ -352,6 +395,29 @@ export function WatchMode({ session, media }: WatchModeProps) {
       position,
       referenceTime: now,
       playing: !adapter.isPaused(),
+      rate: playbackRateRef.current,
+    });
+  }
+
+  // A velocidade é uma configuração compartilhada: além de mudar no player
+  // local, enviamos um "state" com a nova velocidade para o outro participante
+  // aplicar e continuar sincronizado.
+  function changePlaybackRate(rawRate: number) {
+    const next = normalizePlaybackRate(rawRate);
+    if (Math.abs(next - playbackRateRef.current) < 0.001) return;
+    playbackRateRef.current = next;
+    setPlaybackRate(next);
+    const adapter = adapterRef.current;
+    adapter?.setPlaybackRate?.(next);
+    if (!adapter || !ready || playerError) return;
+    const now = Date.now();
+    ignorePlayPauseUntilRef.current = now + 1500;
+    session.sendSync({
+      action: 'state',
+      position: adapter.getPosition(),
+      referenceTime: now,
+      playing: !adapter.isPaused(),
+      rate: next,
     });
   }
 
@@ -408,6 +474,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
           position: safePosition,
           referenceTime: now,
           playing: isPlaying,
+          rate: playbackRateRef.current,
         });
       }
     },
@@ -421,6 +488,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
           position,
           referenceTime: now,
           playing: !adapterRef.current.isPaused(),
+          rate: playbackRateRef.current,
         });
       }
     },
@@ -441,7 +509,13 @@ export function WatchMode({ session, media }: WatchModeProps) {
       const now = Date.now();
       if (now >= ignorePlayPauseUntilRef.current) {
         ignorePlayPauseUntilRef.current = now + 600;
-        session.sendSync({ action: 'pause', position, referenceTime: now, playing: false });
+        session.sendSync({
+          action: 'pause',
+          position,
+          referenceTime: now,
+          playing: false,
+          rate: playbackRateRef.current,
+        });
       }
     },
     onError: clearPlayer,
@@ -501,7 +575,12 @@ export function WatchMode({ session, media }: WatchModeProps) {
         )}
       </div>
 
-      <div ref={stageRef} className={`watch-stage${isFullscreen ? ' is-fullscreen' : ''}`} onDoubleClick={toggleFullscreen} onClick={showWatchControls}>
+      <div
+        ref={stageRef}
+        className={`watch-stage${isFullscreen ? ' is-fullscreen' : ''}${youtubeMenuOpen ? ' has-yt-menu' : ''}`}
+        onDoubleClick={toggleFullscreen}
+        onClick={showWatchControls}
+      >
         {watchLockVisible && isFullscreen && (
           <button
             type="button"
@@ -518,7 +597,12 @@ export function WatchMode({ session, media }: WatchModeProps) {
             <DirectPlayer key={playerKey} media={media} callbacks={callbacks} />
           )}
           {!playerError && media.provider === 'youtube' && (
-            <YouTubePlayer key={playerKey} media={media} callbacks={callbacks} />
+            <YouTubePlayer
+              key={playerKey}
+              media={media}
+              callbacks={callbacks}
+              onControllerChange={setYoutubeController}
+            />
           )}
           {!playerError && media.provider === 'vimeo' && (
             <VimeoPlayer key={playerKey} media={media} callbacks={callbacks} />
@@ -576,7 +660,7 @@ export function WatchMode({ session, media }: WatchModeProps) {
           )}
         </div>
 
-        <div className="watch-controls" aria-label="Controles de reprodução sincronizada" style={{ display: isFullscreen ? ((!watchControlsLocked && watchControlsVisible) ? 'flex' : 'none') : 'flex' }}>
+        <div className="watch-controls" aria-label="Controles de reprodução sincronizada" style={{ display: isFullscreen ? ((!watchControlsLocked && (watchControlsVisible || youtubeMenuOpen)) ? 'flex' : 'none') : 'flex' }}>
           <input
             type="range"
             className="timeline"
@@ -684,6 +768,18 @@ export function WatchMode({ session, media }: WatchModeProps) {
                 />
               </div>
 
+              {media.provider === 'youtube' && (
+                <YouTubeSettingsMenu
+                  controller={youtubeController}
+                  ready={ready && !playerError}
+                  open={youtubeMenuOpen}
+                  onOpenChange={setYoutubeMenuOpen}
+                  playbackRate={playbackRate}
+                  onPlaybackRateChange={changePlaybackRate}
+                  mediaUrl={media.url}
+                />
+              )}
+
               {fullscreenAvailable && (
                 <button
                   type="button"
@@ -723,7 +819,9 @@ export function WatchMode({ session, media }: WatchModeProps) {
 
       <p className="watch-footnote">
         <ShieldCheck size={16} aria-hidden="true" />
-        Play, pausa, avanço e retrocesso são sincronizados entre vocês. O volume é ajustado só no seu dispositivo.
+        {media.provider === 'youtube'
+          ? 'Play, pausa, avanço, retrocesso e velocidade são sincronizados entre vocês. Volume, qualidade e legendas ficam só no seu dispositivo.'
+          : 'Play, pausa, avanço e retrocesso são sincronizados entre vocês. O volume é ajustado só no seu dispositivo.'}
         {!ready && !playerError ? ' Preparando o player…' : ''}
       </p>
     </section>

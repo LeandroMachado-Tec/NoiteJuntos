@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { MediaSelection } from '../../types';
-import type { PlayerCallbacks, WatchAdapter } from './types';
+import { sortYouTubeQualities } from '../../lib/youtube';
+import type {
+  PlayerCallbacks,
+  WatchAdapter,
+  YouTubeCaptionTrack,
+  YouTubeController,
+  YouTubePlayerSettings,
+} from './types';
 
 interface YouTubePlayerLike {
   playVideo(): void;
@@ -13,6 +20,17 @@ interface YouTubePlayerLike {
   mute(): void;
   unMute(): void;
   destroy(): void;
+  getPlaybackRate?(): number;
+  setPlaybackRate?(suggestedRate: number): void;
+  getAvailablePlaybackRates?(): number[];
+  getAvailableQualityLevels?(): string[];
+  getPlaybackQuality?(): string;
+  setPlaybackQuality?(suggestedQuality: string): void;
+  setPlaybackQualityRange?(minQuality: string, maxQuality: string): void;
+  loadModule?(module: string): void;
+  unloadModule?(module: string): void;
+  getOption?(module: string, option: string): unknown;
+  setOption?(module: string, option: string, value: unknown): void;
 }
 
 interface YouTubeApi {
@@ -26,6 +44,7 @@ interface YouTubeApi {
         onReady?: (event: { target: YouTubePlayerLike }) => void;
         onStateChange?: (event: { data: number; target: YouTubePlayerLike }) => void;
         onError?: (event: { data: number; target: YouTubePlayerLike }) => void;
+        onApiChange?: (event: { target: YouTubePlayerLike }) => void;
       };
     },
   ) => YouTubePlayerLike;
@@ -35,6 +54,15 @@ type YouTubeWindow = Window & {
   YT?: YouTubeApi;
   onYouTubeIframeAPIReady?: () => void;
 };
+
+function safeCall<T>(fn: () => T, fallback: T): T {
+  try {
+    const value = fn();
+    return value === undefined || value === null ? fallback : value;
+  } catch {
+    return fallback;
+  }
+}
 
 let apiPromise: Promise<YouTubeApi> | null = null;
 
@@ -114,13 +142,16 @@ function youtubeErrorMessage(code: number): string {
 interface YouTubePlayerProps {
   media: MediaSelection;
   callbacks: PlayerCallbacks;
+  onControllerChange?: (controller: YouTubeController | null) => void;
 }
 
-export function YouTubePlayer({ media, callbacks }: YouTubePlayerProps) {
+export function YouTubePlayer({ media, callbacks, onControllerChange }: YouTubePlayerProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<YouTubePlayerLike | null>(null);
   const callbacksRef = useRef(callbacks);
   callbacksRef.current = callbacks;
+  const onControllerChangeRef = useRef(onControllerChange);
+  onControllerChangeRef.current = onControllerChange;
 
   const adapter = useMemo<WatchAdapter>(
     () => ({
@@ -137,6 +168,10 @@ export function YouTubePlayer({ media, callbacks }: YouTubePlayerProps) {
         if (muted) player.mute();
         else player.unMute();
       },
+      getPlaybackRate: () => safeCall(() => playerRef.current?.getPlaybackRate?.() ?? 1, 1),
+      setPlaybackRate: (rate: number) => {
+        safeCall(() => playerRef.current?.setPlaybackRate?.(rate), undefined);
+      },
     }),
     [],
   );
@@ -147,6 +182,12 @@ export function YouTubePlayer({ media, callbacks }: YouTubePlayerProps) {
     let hostElement: HTMLDivElement | null = null;
     let pollTimer: number | null = null;
     let lastDuration = 0;
+    let publishedController = false;
+    let activeTarget: YouTubePlayerLike | null = null;
+    let preferredQuality = 'auto';
+    let captionsWanted = false;
+    let preferredCaptionLanguage: string | null = null;
+    let captionTracks: YouTubeCaptionTrack[] = [];
 
     const stopPolling = () => {
       if (pollTimer !== null) {
@@ -180,6 +221,130 @@ export function YouTubePlayer({ media, callbacks }: YouTubePlayerProps) {
       }, 250);
     };
 
+    const readCaptionTracks = (target: YouTubePlayerLike): YouTubeCaptionTrack[] => {
+      const raw = safeCall<unknown>(() => target.getOption?.('captions', 'tracklist'), null);
+      if (!Array.isArray(raw)) return captionTracks;
+      const parsed: YouTubeCaptionTrack[] = [];
+      const seen = new Set<string>();
+      for (const item of raw) {
+        if (!item || typeof item !== 'object') continue;
+        const record = item as Record<string, unknown>;
+        const languageCode = typeof record.languageCode === 'string' ? record.languageCode.trim() : '';
+        if (!languageCode || seen.has(languageCode)) continue;
+        const rawName =
+          typeof record.name === 'string'
+            ? record.name.trim()
+            : typeof record.languageName === 'string'
+              ? record.languageName.trim()
+              : '';
+        const track: YouTubeCaptionTrack = { languageCode, name: rawName || languageCode };
+        if (typeof record.kind === 'string' && record.kind) track.kind = record.kind;
+        seen.add(languageCode);
+        parsed.push(track);
+      }
+      captionTracks = parsed;
+      return captionTracks;
+    };
+
+    const readCurrentCaptionLanguage = (target: YouTubePlayerLike): string | null => {
+      const raw = safeCall<unknown>(() => target.getOption?.('captions', 'track'), null);
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+      const code = (raw as Record<string, unknown>).languageCode;
+      return typeof code === 'string' && code.trim() ? code.trim() : null;
+    };
+
+    const enableCaptions = (target: YouTubePlayerLike, languageCode: string | null) => {
+      safeCall(() => target.loadModule?.('captions'), undefined);
+      if (languageCode) {
+        safeCall(() => target.setOption?.('captions', 'track', { languageCode }), undefined);
+      } else {
+        safeCall(() => target.setOption?.('captions', 'track', {}), undefined);
+      }
+    };
+
+    const pickCaptionLanguage = (target: YouTubePlayerLike): string => {
+      if (preferredCaptionLanguage) return preferredCaptionLanguage;
+      readCaptionTracks(target);
+      if (captionTracks.length > 0) return captionTracks[0].languageCode;
+      const navLang = typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'pt';
+      return navLang.split('-')[0] || 'pt';
+    };
+
+    const buildController = (target: YouTubePlayerLike): YouTubeController => ({
+      getSettings(): YouTubePlayerSettings {
+        const current = activeTarget ?? target;
+        const rawQualities = safeCall<unknown>(() => current.getAvailableQualityLevels?.(), []);
+        const availableQualities = sortYouTubeQualities(
+          Array.isArray(rawQualities)
+            ? rawQualities.filter((level): level is string => typeof level === 'string')
+            : [],
+        );
+        const rawCurrentQuality = safeCall<unknown>(() => current.getPlaybackQuality?.(), '');
+        const currentQuality = typeof rawCurrentQuality === 'string' ? rawCurrentQuality : '';
+
+        readCaptionTracks(current);
+        const captionLanguage = readCurrentCaptionLanguage(current);
+        const tracks =
+          captionLanguage && !captionTracks.some((track) => track.languageCode === captionLanguage)
+            ? [...captionTracks, { languageCode: captionLanguage, name: captionLanguage }]
+            : captionTracks.slice();
+
+        const rawRates = safeCall<unknown>(() => current.getAvailablePlaybackRates?.(), []);
+        const rates = Array.isArray(rawRates)
+          ? Array.from(
+              new Set(
+                rawRates.filter(
+                  (rate): rate is number => typeof rate === 'number' && Number.isFinite(rate) && rate > 0,
+                ),
+              ),
+            ).sort((a, b) => a - b)
+          : [];
+        const rawRate = safeCall<unknown>(() => current.getPlaybackRate?.(), 1);
+        const playbackRate =
+          typeof rawRate === 'number' && Number.isFinite(rawRate) && rawRate > 0 ? rawRate : 1;
+
+        return {
+          availableQualities,
+          currentQuality,
+          preferredQuality,
+          captionTracks: tracks,
+          captionsEnabled: captionsWanted || Boolean(captionLanguage),
+          captionLanguage: captionLanguage ?? (captionsWanted ? preferredCaptionLanguage : null),
+          availablePlaybackRates: rates.length > 0 ? rates : [1],
+          playbackRate,
+        };
+      },
+      setQuality(quality: string) {
+        preferredQuality = quality && quality !== 'auto' ? quality : 'auto';
+        const level = preferredQuality === 'auto' ? 'default' : preferredQuality;
+        const current = activeTarget ?? target;
+        safeCall(() => current.setPlaybackQuality?.(level), undefined);
+        if (level !== 'default') {
+          safeCall(() => current.setPlaybackQualityRange?.(level, level), undefined);
+        }
+      },
+      setCaptionsEnabled(enabled: boolean) {
+        const current = activeTarget ?? target;
+        captionsWanted = enabled;
+        if (enabled) {
+          const language = pickCaptionLanguage(current);
+          preferredCaptionLanguage = language;
+          enableCaptions(current, language);
+        } else {
+          safeCall(() => current.setOption?.('captions', 'track', {}), undefined);
+          safeCall(() => current.unloadModule?.('captions'), undefined);
+        }
+      },
+      setCaptionLanguage(languageCode: string) {
+        const code = languageCode.trim();
+        if (!code) return;
+        const current = activeTarget ?? target;
+        preferredCaptionLanguage = code;
+        captionsWanted = true;
+        enableCaptions(current, code);
+      },
+    });
+
     callbacksRef.current.onBuffering(true);
 
     void loadYouTubeApi()
@@ -207,12 +372,19 @@ export function YouTubePlayer({ media, callbacks }: YouTubePlayerProps) {
           events: {
             onReady: (event) => {
               if (cancelled) return;
-              playerRef.current = event.target;
-              startPolling(event.target);
+              const target = event.target;
+              activeTarget = target;
+              playerRef.current = target;
+              startPolling(target);
               callbacksRef.current.onBuffering(false);
-              const duration = event.target.getDuration();
+              const duration = target.getDuration();
               if (Number.isFinite(duration) && duration > 0) lastDuration = duration;
               callbacksRef.current.onDuration(duration);
+              const controller = buildController(target);
+              publishedController = true;
+              onControllerChangeRef.current?.(controller);
+              safeCall(() => target.loadModule?.('captions'), undefined);
+              readCaptionTracks(target);
               callbacksRef.current.onReady(adapter);
             },
             onStateChange: (event) => {
@@ -235,6 +407,17 @@ export function YouTubePlayer({ media, callbacks }: YouTubePlayerProps) {
                 callbacksRef.current.onBuffering(false);
               }
             },
+            onApiChange: (event) => {
+              if (cancelled) return;
+              const target = event.target ?? activeTarget;
+              if (!target) return;
+              readCaptionTracks(target);
+              if (captionsWanted) {
+                const language = preferredCaptionLanguage ?? pickCaptionLanguage(target);
+                preferredCaptionLanguage = language;
+                enableCaptions(target, language);
+              }
+            },
             onError: (event) => {
               if (cancelled) return;
               callbacksRef.current.onBuffering(false);
@@ -255,6 +438,11 @@ export function YouTubePlayer({ media, callbacks }: YouTubePlayerProps) {
       cancelled = true;
       stopPolling();
       playerRef.current = null;
+      activeTarget = null;
+      if (publishedController) {
+        publishedController = false;
+        onControllerChangeRef.current?.(null);
+      }
       try {
         player?.destroy();
       } catch {

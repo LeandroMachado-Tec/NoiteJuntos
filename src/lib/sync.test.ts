@@ -112,6 +112,35 @@ describe('computeTargetPosition', () => {
     expect(result.elapsedSeconds).toBe(12 * 3600);
   });
 
+  it('multiplica o tempo decorrido pela velocidade sincronizada', () => {
+    const result = computeTargetPosition({
+      action: 'tick',
+      position: 20,
+      playing: true,
+      referenceTime: 10_000,
+      now: 14_000,
+      clockOffsetMs: 0,
+      rate: 1.5,
+    });
+    expect(result.elapsedSeconds).toBeCloseTo(6, 5);
+    expect(result.position).toBeCloseTo(26, 5);
+  });
+
+  it('trata velocidade ausente, inválida ou fora dos limites com segurança', () => {
+    const base = {
+      action: 'play' as const,
+      position: 0,
+      playing: true,
+      referenceTime: 0,
+      now: 2_000,
+      clockOffsetMs: 0,
+    };
+    expect(computeTargetPosition(base).position).toBeCloseTo(2, 5);
+    expect(computeTargetPosition({ ...base, rate: Number.NaN }).position).toBeCloseTo(2, 5);
+    expect(computeTargetPosition({ ...base, rate: 100 }).position).toBeCloseTo(8, 5);
+    expect(computeTargetPosition({ ...base, rate: 0.01 }).position).toBeCloseTo(0.5, 5);
+  });
+
   it('nunca retorna posição negativa', () => {
     const result = computeTargetPosition({
       action: 'pause',

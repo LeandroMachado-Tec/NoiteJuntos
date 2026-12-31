@@ -7,7 +7,7 @@ import type {
   WatchQueueState,
 } from '../types';
 import { validateLinkSelection, validateMediaSelection } from './media';
-import type { SyncPayload } from './sync';
+import { MAX_PLAYBACK_RATE, MIN_PLAYBACK_RATE, type SyncPayload } from './sync';
 import { MAX_MEDIA_KEY_LENGTH, mediaKey } from './queue';
 
 export type SyncAction = SyncPayload['action'];
@@ -149,12 +149,21 @@ function validateSyncPayload(value: unknown): SyncPayload | null {
   if (!isFiniteNumber(value.position) || value.position < 0 || value.position > 7 * 24 * 3600) return null;
   if (!isFiniteNumber(value.referenceTime) || value.referenceTime <= 0) return null;
   if (typeof value.playing !== 'boolean') return null;
-  return {
+  let rate: number | undefined;
+  if (value.rate !== undefined) {
+    if (!isFiniteNumber(value.rate) || value.rate < MIN_PLAYBACK_RATE || value.rate > MAX_PLAYBACK_RATE) {
+      return null;
+    }
+    rate = value.rate;
+  }
+  const payload: SyncPayload = {
     action: value.action as SyncAction,
     position: value.position,
     referenceTime: value.referenceTime,
     playing: value.playing,
   };
+  if (rate !== undefined) payload.rate = rate;
+  return payload;
 }
 
 function validateCandidate(value: unknown): RTCIceCandidateInit | null | undefined {

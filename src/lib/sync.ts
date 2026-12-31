@@ -8,6 +8,18 @@ export interface SyncPayload {
   referenceTime: number;
   /** Estado de reprodução do remetente naquele instante. */
   playing: boolean;
+  /** Velocidade de reprodução (1 = normal). Ausente equivale a 1. */
+  rate?: number;
+}
+
+/** Limites aceitos para a velocidade de reprodução sincronizada. */
+export const MIN_PLAYBACK_RATE = 0.25;
+export const MAX_PLAYBACK_RATE = 4;
+
+/** Normaliza uma velocidade para um número finito dentro dos limites aceitos. */
+export function normalizePlaybackRate(value: unknown, fallback = 1): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return fallback;
+  return Math.min(MAX_PLAYBACK_RATE, Math.max(MIN_PLAYBACK_RATE, value));
 }
 
 /** Acima deste desvio (em segundos) corrigimos a posição com um seek. */
@@ -59,7 +71,7 @@ export function computeClockOffset(t0: number, t1: number, t2: number): number |
 /**
  * Converte a posição de referência do remetente para "agora" no relógio local.
  * O elapsed é limitado a zero (eventos do futuro por pequenos desvios de relógio)
- * e a um máximo defensivo de 12 horas.
+ * e a um máximo defensivo de 12 horas, multiplicado pela velocidade informada.
  */
 export function computeTargetPosition(input: {
   action: SyncAction;
@@ -68,6 +80,7 @@ export function computeTargetPosition(input: {
   referenceTime: number;
   now: number;
   clockOffsetMs: number;
+  rate?: number;
 }): { position: number; elapsedSeconds: number } {
   const { action, position, playing, referenceTime, now, clockOffsetMs } = input;
   const safeOffset = Number.isFinite(clockOffsetMs) ? clockOffsetMs : 0;
@@ -76,7 +89,8 @@ export function computeTargetPosition(input: {
     return { position: clampPosition(position), elapsedSeconds: 0 };
   }
   const elapsedMs = Math.max(0, now - referenceLocal);
-  const elapsedSeconds = Math.min(elapsedMs, 12 * 3600 * 1000) / 1000;
+  const rate = normalizePlaybackRate(input.rate);
+  const elapsedSeconds = (Math.min(elapsedMs, 12 * 3600 * 1000) / 1000) * rate;
   return { position: clampPosition(position + elapsedSeconds), elapsedSeconds };
 }
 

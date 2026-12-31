@@ -78,6 +78,19 @@ describe('parseRoomEvent · envelopes válidos', () => {
     }
   });
 
+  it('preserva a velocidade sincronizada válida no evento de sync', () => {
+    const raw = makeEvent('sync', {
+      action: 'state',
+      position: 12.5,
+      referenceTime: 1_700_000_000_000,
+      playing: true,
+      rate: 1.5,
+    });
+    const event = parseRoomEvent(raw);
+    expect(event?.kind).toBe('sync');
+    if (event?.kind === 'sync') expect(event.payload.rate).toBe(1.5);
+  });
+
   it('aceita chat, modo, mídia, link, snapshot e relógio', () => {
     const cases: Array<[RoomEventKind, RoomEventPayloads[RoomEventKind]]> = [
       ['chat', { text: '  oi   gente  ', authorName: ' Ana ' }],
@@ -193,6 +206,10 @@ describe('parseRoomEvent · rejeições', () => {
     expect(parseRoomEvent(makeEvent('sync', { ...syncPayload, position: 8 * 24 * 3600 }))).toBeNull();
     expect(parseRoomEvent(makeEvent('sync', { ...syncPayload, referenceTime: 0 }))).toBeNull();
     expect(parseRoomEvent(makeEvent('sync', { ...syncPayload, playing: 'sim' } as never))).toBeNull();
+    expect(parseRoomEvent(makeEvent('sync', { ...syncPayload, rate: 0 }))).toBeNull();
+    expect(parseRoomEvent(makeEvent('sync', { ...syncPayload, rate: -1 }))).toBeNull();
+    expect(parseRoomEvent(makeEvent('sync', { ...syncPayload, rate: 10 }))).toBeNull();
+    expect(parseRoomEvent(makeEvent('sync', { ...syncPayload, rate: '1.5' } as never))).toBeNull();
 
     expect(parseRoomEvent(makeEvent('mode', { mode: 'cinema' } as never))).toBeNull();
     expect(parseRoomEvent(makeEvent('chat', { text: '   ', authorName: 'Ana' }))).toBeNull();

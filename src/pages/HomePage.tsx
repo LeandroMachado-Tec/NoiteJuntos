@@ -59,7 +59,7 @@ export function HomePage() {
     setJoinError(null);
     const code = normalizeInviteCode(joinInput);
     if (!code) {
-      setJoinError('Código inválido. Cole o código de 24 caracteres ou o link completo do convite.');
+      setJoinError('Código inválido. Cole o código de 10 dígitos ou o link completo do convite.');
       return;
     }
     setBusy('join');
@@ -187,7 +187,7 @@ export function HomePage() {
                     setJoinInput(event.target.value);
                     if (joinError) setJoinError(null);
                   }}
-                  placeholder="Cole o código ou o link completo"
+                  placeholder="Ex.: 12345-67890 ou o link completo"
                   maxLength={400}
                   autoComplete="off"
                   autoCapitalize="none"

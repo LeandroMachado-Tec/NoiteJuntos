@@ -1711,6 +1711,99 @@
   color: var(--text-muted);
 }
 
+/* ── Histórico de vídeos vistos na sala ─────────────────────────────────── */
+
+.history-panel__hint {
+  font-size: 0.79rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.history-empty {
+  padding: 0.75rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.history-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+}
+
+.history-item.is-current {
+  border-color: rgba(255, 191, 117, 0.42);
+  background: var(--accent-softer);
+}
+
+.history-item__pos {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text-soft);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-item__info {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.history-item__info strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.history-item__info span {
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.history-item__info .history-item__now {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
 /* ── Modo link ──────────────────────────────────────────────────────────── */
 
 .link-mode {

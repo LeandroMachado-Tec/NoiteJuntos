@@ -23,6 +23,7 @@ import { getSupabase } from '../lib/supabase';
 import { closeRoom, leaveRoom, RoomAccessError } from '../services/rooms';
 import { Brand } from './Brand';
 import { ChatPanel } from './ChatPanel';
+import { HistoryPanel } from './HistoryPanel';
 import { Participants } from './Participants';
 import { WatchMode } from './WatchMode';
 import { ScreenShareMode } from './ScreenShareMode';
@@ -468,6 +469,8 @@ export function RoomView({ access, userId, displayName, onClosed, onLeft }: Room
               onSend={session.sendChat}
             />
 
+            <HistoryPanel session={session} />
+
             <section className="panel side-panel side-panel--tips" aria-labelledby="tips-title">
               <header className="side-panel__head">
                 <h2 id="tips-title">
@@ -478,7 +481,7 @@ export function RoomView({ access, userId, displayName, onClosed, onLeft }: Room
                 <li>Os dois precisam ter acesso legítimo ao vídeo ou site escolhido.</li>
                 <li>O volume é sempre local: cada um ajusta o seu.</li>
                 <li>Trocar de modo não desconecta vocês.</li>
-                <li>O chat e o estado da sala somem quando a sala é encerrada.</li>
+                <li>O chat, o histórico de vídeos e o estado da sala somem quando a sala é encerrada.</li>
               </ul>
             </section>
           </aside>
@@ -487,7 +490,7 @@ export function RoomView({ access, userId, displayName, onClosed, onLeft }: Room
 
       <footer className="site-footer">
         <span>
-          Sala privada · código com 96 bits de aleatoriedade · nenhum dado de mídia passa pelo servidor da sala
+          Sala privada · convite numérico de 10 dígitos · nenhum dado de mídia passa pelo servidor da sala
         </span>
       </footer>
 
@@ -526,7 +529,7 @@ export function RoomView({ access, userId, displayName, onClosed, onLeft }: Room
             <h2 id="confirm-title">{confirm === 'close' ? 'Encerrar a sala?' : 'Sair da sala?'}</h2>
             <p id="confirm-desc">
               {confirm === 'close'
-                ? 'A sala será encerrada para os dois. A outra pessoa será avisada, o compartilhamento de tela para e o convite deixa de funcionar.'
+                ? 'A sala será encerrada para os dois. A outra pessoa será avisada, o compartilhamento de tela para, o histórico de vídeos da sala é apagado e o convite deixa de funcionar.'
                 : 'Você libera a sua vaga e o compartilhamento de tela é interrompido. Se o anfitrião continuar na sala, ainda será possível entrar de novo com o mesmo convite.'}
             </p>
             {leaveError && (

@@ -49,6 +49,20 @@ Players suportados:
 
 Se o arquivo direto falhar (CORS, codec, endereço fora do ar), o player mostra um aviso compreensível em vez de tentar contornar o problema.
 
+**Fila de vídeos**
+
+- Dá para montar uma fila de vídeos (YouTube, Vimeo ou mídia direta) para tocar em sequência. A fila é replicada em tempo real entre os dois participantes.
+- Quando o vídeo atual termina, o próximo da fila começa automaticamente (no líder de sincronização, que avisa o outro).
+- **Votação para pular**: os dois precisam votar para pular o vídeo atual para o próximo da fila. Se só uma pessoa estiver na sala, o voto dela já basta.
+- **Forçar skip**: somente o anfitrião pode pular o vídeo atual na hora quando há outro vídeo na fila.
+- Sem vídeo atual, o botão **“Reproduzir primeiro da fila”** começa pelo primeiro item.
+
+**Histórico de vistos na sala**
+
+- Os vídeos sincronizados que começam a ser vistos ficam registrados no painel **“Vistos na sala”**, com título, provedor, quem estava assistindo e o horário.
+- O histórico fica salvo **enquanto a sala existir** (inclusive se alguém recarregar a página ou entrar depois) e é **apagado junto com a sala** quando o anfitrião encerra ou a sala expira e é limpa pelo servidor.
+- O registro guarda apenas os metadados necessários (título, URL do vídeo, provedor, horário e nome de exibição de quem assistiu) — nunca o conteúdo da mídia.
+
 ### 2. Compartilhar tela
 
 - Usa `navigator.mediaDevices.getDisplayMedia()` para a tela (ou janela/aba, conforme o navegador oferecer) e `getUserMedia()` para o microfone, separados.
@@ -69,9 +83,10 @@ Se o arquivo direto falhar (CORS, codec, endereço fora do ar), o player mostra 
 ### Chat e sala
 
 - A sala tem no máximo **2 pessoas** (anfitrião + convidado).
-- Convite por **código aleatório de 24 caracteres hexadecimais (96 bits)** ou pelo link com `#/sala/<codigo>`.
+- Convite por **código numérico aleatório de 10 dígitos** ou pelo link com `#/sala/<codigo>`. Códigos legados de 24 hex continuam aceitos até as salas antigas expirarem.
 - Estados da conexão: `aguardando`, `conectando`, `conectado`, `reconectando`, `desconectado`, com mensagens em português para sala cheia, sala expirada, sala encerrada ou sem conexão.
 - Chat de texto opcional, só em memória (não é gravado).
+- Histórico de vídeos sincronizados vistos na sala, guardado enquanto a sala existir e apagado quando ela é encerrada.
 - O convite expira em **12 horas**. O anfitrião pode encerrar a sala para os dois; o convidado pode sair e liberar a vaga.
 
 ---
@@ -93,8 +108,8 @@ Navegador A (anfitrião)                         Navegador B (convidado)
 - **Frontend estático**: não há servidor Node próprio em produção. O `dist/` pode ser servido por qualquer hospedagem estática (incluindo GitHub Pages).
 - **Supabase**:
   - `auth.signInAnonymously()` cria uma sessão anônima para cada visitante.
-  - Tabelas `public.rooms` e `public.room_members` guardam salas e membros; não há escrita direta (nem leitura fora das próprias salas).
-  - Funções RPC `create_room`, `join_room`, `leave_room`, `close_room` concentram toda a regra (limite de 2 pessoas com lock na linha da sala, expiração, encerramento).
+  - Tabelas `public.rooms`, `public.room_members` e `public.room_watch_history` guardam salas, membros e o histórico de vídeos vistos na sala; não há escrita direta (nem leitura fora das próprias salas).
+  - Funções RPC `create_room`, `join_room`, `leave_room`, `close_room`, `list_room_watch_history` e `record_room_watch_history` concentram toda a regra (limite de 2 pessoas com lock na linha da sala, expiração, encerramento e histórico da sala).
   - Canais Realtime **privados** (`private: true`) têm como tópico o UUID da sala; o acesso é autorizado por políticas RLS em `realtime.messages`.
 - **WebRTC**: sinalização (offer/answer/ICE) viaja como eventos no canal Realtime da sala; a mídia vai direto (ou via TURN, se configurado).
 - **Códigos de erro**: o frontend traduz os códigos retornados pelo Supabase (`ROOM_FULL`, `ROOM_CLOSED`, `ROOM_EXPIRED`, `ROOM_NOT_FOUND`, `NOT_AUTHENTICATED`, etc.) em mensagens amigáveis.
@@ -148,10 +163,10 @@ Abra o endereço mostrado pelo Vite (normalmente `http://localhost:5173`).
 O script (idempotente, pode ser rodado de novo) cria:
 
 - Extensão `pgcrypto` no schema `extensions` (para `gen_random_bytes`).
-- Tabelas `public.rooms` e `public.room_members` com índices.
-- Funções auxiliares `public.is_room_member(uuid)` e `public.can_access_room_topic(text)`.
+- Tabelas `public.rooms`, `public.room_members` e `public.room_watch_history` com índices.
+- Funções auxiliares `public.is_room_member(uuid)`, `public.can_access_room_topic(text)` e `public.watch_history_item_json(public.room_watch_history)`.
 - RLS habilitado nas tabelas, com `select` apenas para membros da sala ativa e sem privilégios de escrita direta para `anon`/`authenticated`.
-- RPCs `security definer`: `create_room(p_title)`, `join_room(p_code)`, `leave_room(p_room_id)`, `close_room(p_room_id)`.
+- RPCs `security definer`: `create_room(p_title)`, `join_room(p_code)`, `leave_room(p_room_id)`, `close_room(p_room_id)`, `list_room_watch_history(p_room_id)`, `record_room_watch_history(p_room_id, p_media, p_watched_by_name)`.
 - Políticas RLS em `realtime.messages` para `broadcast` e `presence` nos tópicos das salas ativas (`noite_juntos_room_receive`, `noite_juntos_room_send`).
 - Função opcional `public.cleanup_expired_rooms()` (agendável no Cron do Supabase).
 
@@ -159,10 +174,12 @@ Assinaturas (todas retornam `jsonb` exceto onde indicado):
 
 | RPC | Retorno | Regras |
 | --- | --- | --- |
-| `create_room(p_title text default null)` | `{ id, inviteCode, ownerId, title, role: 'host', expiresAt, joinedAt }` | Cria sala com código de 96 bits, expira em 12 h; título até 80 caracteres. |
-| `join_room(p_code text)` | `{ id, inviteCode, ownerId, title, role, expiresAt, joinedAt }` | Código normalizado (minúsculas, só alfanumérico). Erros: `ROOM_NOT_FOUND`, `ROOM_CLOSED`, `ROOM_EXPIRED`, `ROOM_FULL`, `NOT_AUTHENTICATED`. **Idempotente** para quem já é membro (recarregar a página não consome vaga). |
-| `leave_room(p_room_id uuid)` | `void` | Convidado sai e libera a vaga. Se quem sai for o anfitrião, a sala é encerrada (`closed_at`) e todos os membros são removidos. |
-| `close_room(p_room_id uuid)` | `void` | Só o anfitrião; marca `closed_at` e remove todos os membros (revoga o acesso ao canal). |
+| `create_room(p_title text default null)` | `{ id, inviteCode, ownerId, title, role: 'host', expiresAt, joinedAt }` | Cria sala com código numérico aleatório de 10 dígitos, expira em 12 h; título até 80 caracteres. |
+| `join_room(p_code text)` | `{ id, inviteCode, ownerId, title, role, expiresAt, joinedAt }` | Código normalizado (só dígitos; códigos legados de 24 hex aceitos em minúsculas). Erros: `ROOM_NOT_FOUND`, `ROOM_CLOSED`, `ROOM_EXPIRED`, `ROOM_FULL`, `NOT_AUTHENTICATED`. **Idempotente** para quem já é membro (recarregar a página não consome vaga). |
+| `leave_room(p_room_id uuid)` | `void` | Convidado sai e libera a vaga. Se quem sai for o anfitrião, a sala é encerrada (`closed_at`), o histórico de vídeos da sala é apagado e todos os membros são removidos. |
+| `close_room(p_room_id uuid)` | `void` | Só o anfitrião; marca `closed_at`, apaga o histórico de vídeos da sala e remove todos os membros (revoga o acesso ao canal). |
+| `list_room_watch_history(p_room_id uuid)` | `jsonb` (lista) | Só membros da sala ativa; retorna os vídeos vistos, do mais recente para o mais antigo. |
+| `record_room_watch_history(p_room_id uuid, p_media jsonb, p_watched_by_name text)` | `jsonb` (item) | Só membros da sala ativa; insere ou atualiza o vídeo pelo `media_key` (um registro por vídeo), com validação de provedor/URL. |
 
 Detalhe de segurança do código: o `join_room` faz `select ... for update` na linha da sala, serializando entradas simultâneas para que nunca passem de 2 membros.
 
@@ -264,8 +281,11 @@ Qualquer serviço que sirva arquivos estáticos funciona (Netlify, Cloudflare Pa
 Os testes unitários cobrem a lógica crítica sem precisar de navegador nem de credenciais:
 
 - `src/lib/sync.test.ts` — estimativa de diferença entre relógios, escolha da melhor amostra, cálculo da posição alvo e plano de correção de desvio (limites de seek/tick, cooldown, nunca alternar play/pause por pequenos desvios).
-- `src/lib/events.test.ts` — validação/normalização de envelopes e payloads de eventos, descarte de duplicados/antigos, ordenação e reset de sequência por sessão.
+- `src/lib/events.test.ts` — validação/normalização de envelopes e payloads de eventos (inclusive fila e histórico), descarte de duplicados/antigos, ordenação e reset de sequência por sessão.
 - `src/lib/media.test.ts` — classificação de links (YouTube, Vimeo, mídia direta, externo), normalização de URLs e rejeição de esquemas perigosos como `javascript:`.
+- `src/lib/queue.test.ts` — fila de vídeos, votação de skip e avanço idempotente.
+- `src/lib/history.test.ts` — mescla, ordenação, deduplicação e limite do histórico de vídeos vistos.
+- `src/lib/format.test.ts` — normalização e formatação do convite de 10 dígitos e dos códigos legados de 24 hex.
 
 ```bash
 npm test
@@ -291,16 +311,21 @@ npm test
 │  ├─ components/
 │  │  ├─ RoomView.tsx           # casca da sala: topbar, convite, abas, modal, toast
 │  │  ├─ WatchMode.tsx          # vídeo sincronizado + controles locais
+│  │  ├─ QueuePanel.tsx         # fila de vídeos, votação e skip do anfitrião
+│  │  ├─ HistoryPanel.tsx       # histórico de vídeos vistos na sala
 │  │  ├─ ScreenShareMode.tsx    # compartilhar tela (iniciar/parar, mic, volume)
 │  │  ├─ LinkMode.tsx           # escolher link/site
 │  │  ├─ ChatPanel.tsx / Participants.tsx / Brand.tsx / ThemeToggle.tsx / ConfigNotice.tsx
 │  │  └─ players/               # DirectPlayer, YouTubePlayer, VimeoPlayer
 │  ├─ hooks/
-│  │  ├─ useRoomSession.ts      # presença, eventos, chat, modo, mídia/link
-│  │  └─ usePeerMedia.ts        # WebRTC: offer/answer/ICE, reconexão, caminho relay
+│  │  ├─ useRoomSession.ts      # presença, eventos, chat, modo, mídia/link, fila e histórico
+│  │  ├─ usePeerMedia.ts        # WebRTC: offer/answer/ICE, reconexão, caminho relay
+│  │  ├─ useVoiceChat.ts        # conexão WebRTC separada para o microfone
+│  │  └─ useControlsVisibility.ts / useFullscreen.ts
 │  ├─ services/
 │  │  ├─ auth.ts                # login anônimo
 │  │  ├─ rooms.ts               # chamadas RPC create/join/leave/close
+│  │  ├─ watchHistory.ts        # RPCs de leitura/registro do histórico da sala
 │  │  ├─ RoomChannel.ts         # canal Realtime privado + presença
 │  │  └─ audioMixer.ts          # mixagem WebAudio (tela + microfone)
 │  ├─ lib/
@@ -309,6 +334,8 @@ npm test
 │  │  ├─ events.ts              # envelope, EventGate, validação de payloads
 │  │  ├─ sync.ts                # relógio, posição alvo, correção de drift
 │  │  ├─ media.ts               # classificação de links e mídia direta
+│  │  ├─ queue.ts               # estado da fila, votação e avanço
+│  │  ├─ history.ts             # mescla e ordenação do histórico da sala
 │  │  ├─ errors.ts / format.ts  # tradução de erros e formatação
 │  │  └─ *.test.ts              # testes unitários
 │  └─ styles/                   # tokens, componentes e páginas (CSS)
@@ -326,13 +353,14 @@ O Noite Juntos foi desenhado para assistir a conteúdo **ao qual vocês já têm
 - **Não** lê nem controla iframes de outras origens. Players de terceiros (YouTube/Vimeo) só são usados pelas APIs/SDKs oficiais e públicas; o restante dos sites é apenas um link para abrir no navegador.
 - **Não** usa proxies nem retransmite conteúdo protegido: em Vídeo Sincronizado cada navegador reproduz a própria mídia; em Compartilhar Tela o que trafega é a captura da tela/microfone via WebRTC, de par para par.
 - Não há gravação de vídeo, áudio ou chat no servidor. O chat existe apenas na memória dos dois navegadores.
-- O Supabase não recebe mídia, apenas pequenos eventos JSON (presença, sincronização, sinalização WebRTC, link/mídia escolhidos e mensagens de chat enquanto a sala está aberta).
+- O histórico de vídeos da sala grava somente metadados (título, URL, provedor, horário e nome de exibição de quem assistiu), fica disponível apenas para os membros da sala ativa e é apagado no encerramento.
+- O Supabase não recebe mídia, apenas pequenos eventos JSON (presença, sincronização, sinalização WebRTC, fila, link/mídia escolhidos e mensagens de chat enquanto a sala está aberta) e os metadados do histórico de vídeos vistos.
 
 Proteções implementadas:
 
 - Sem chaves secretas no frontend; a chave pública é validada e o app recusa `service_role`.
-- Código de convite com 96 bits de aleatoriedade gerado no Postgres; ID interno da sala é UUID, usado como tópico do canal privado.
-- RLS nas tabelas e em `realtime.messages`; nenhuma escrita direta em tabelas (somente RPCs).
+- Código de convite numérico aleatório de 10 dígitos (10 bilhões de combinações) gerado no Postgres com bytes criptográficos; ID interno da sala é UUID, usado como tópico do canal privado. Códigos legados de 24 hex são aceitos apenas para as salas antigas ainda ativas.
+- RLS nas tabelas e em `realtime.messages`; nenhuma escrita direta em tabelas (somente RPCs). O histórico só é acessível por membros da sala ativa e é apagado ao encerrar a sala (e por `on delete cascade` quando a sala é removida na limpeza).
 - `join_room` serializado por lock e limitado a 2 membros; expiração de 12 h; encerramento revoga o acesso removendo os membros.
 - Links aceitos apenas com `http:`/`https:`; títulos são exibidos como texto (sem HTML).
 - Eventos do canal são validados (sala certa, remetente conhecido, duplicados/antigos descartados).
@@ -348,6 +376,7 @@ Proteções implementadas:
 - **Vídeo direto (`.mp4`, `.m3u8`, etc.)** depende de CORS e de codecs suportados pelo navegador; alguns servidores bloqueiam reprodução em outra origem.
 - **YouTube/Vimeo**: vídeos com incorporação bloqueada, restrição de idade, DRM ou região não tocam — o player mostra o erro. O app não tenta contornar.
 - **Chat**: sem histórico e sem persistência; mensagens muito antigas não são reenviadas a quem entra depois. Cada mensagem é limitada a 500 caracteres.
+- **Histórico de vídeos**: a lista exibida mantém até 100 itens recentes por sala (um registro por vídeo, do mais recente para o mais antigo) enquanto a sala existir; some ao encerrar a sala e, em salas expiradas sem encerramento manual, quando o servidor limpar a sala. Se a migração SQL do histórico ainda não tiver sido aplicada no Supabase, a lista funciona só em tempo real na sessão e não persiste ao recarregar.
 - **Login anônimo**: a identidade é o usuário anônimo do Supabase naquele navegador. Limpar os dados do site ou trocar de navegador/dispositivo cria outra identidade — quem era convidado pode não conseguir voltar se a vaga ainda estiver com a identidade antiga até o convidado sair (ou o anfitrião encerrar).
 - **Credenciais TURN estáticas** ficam visíveis no bundle; prefira credenciais temporárias.
 - **Sala de 2 pessoas** é um limite rígido do produto e do banco.
@@ -368,6 +397,7 @@ Proteções implementadas:
 | Vídeo do YouTube não toca | O vídeo pode ter incorporação bloqueada ou restrição. Teste abrindo no YouTube; se funcionar lá e não aqui, use Compartilhar tela ou escolha outro link. |
 | Arquivo `.mp4` não carrega | O servidor pode não enviar cabeçalhos CORS ou usar codec não suportado pelo navegador. |
 | “Convite expirado” | Salas duram 12 h. Crie uma nova sala. |
+| Histórico de vídeos não aparece ou não persiste ao recarregar | Aplique novamente todo o `supabase/schema.sql` no SQL Editor: a tabela `room_watch_history` e as RPCs `list_room_watch_history`/`record_room_watch_history` precisam existir. |
 | Microfone não sai no compartilhamento | Verifique permissão de microfone do navegador e se o dispositivo está disponível; o botão de microfone só aparece quando há captura ativa. |
 | Página em branco no GitHub Pages | Confirme **Settings → Pages → Source: GitHub Actions** e se o último workflow passou; confirme os Secrets `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`. |
 

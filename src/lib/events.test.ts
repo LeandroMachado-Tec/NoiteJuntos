@@ -156,6 +156,23 @@ describe('parseRoomEvent · rejeições', () => {
     playing: true,
   };
 
+  it('aceita history-item válido e rejeita chave divergente', () => {
+    const historyPayload: RoomEventPayloads['history-item'] = {
+      mediaKey: 'youtube|dQw4w9WgXcQ||https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      media: validMedia,
+      watchedAt: 1_700_000_000_000,
+      watchedByName: 'Ana',
+    };
+    const parsed = parseRoomEvent(makeEvent('history-item', historyPayload));
+    expect(parsed?.kind).toBe('history-item');
+    expect(parsed?.payload).toEqual(historyPayload);
+
+    const mismatch = parseRoomEvent(
+      makeEvent('history-item', { ...historyPayload, mediaKey: 'youtube|outro||https://www.youtube.com/watch?v=outro' }),
+    );
+    expect(mismatch).toBeNull();
+  });
+
   it('rejeita envelopes inválidos', () => {
     expect(parseRoomEvent(null)).toBeNull();
     expect(parseRoomEvent('texto')).toBeNull();

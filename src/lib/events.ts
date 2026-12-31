@@ -1,7 +1,14 @@
-import type { MediaSelection, Mode, LinkSelection, QueueItem, WatchQueueState } from '../types';
+import type {
+  MediaSelection,
+  Mode,
+  LinkSelection,
+  QueueItem,
+  WatchHistoryItem,
+  WatchQueueState,
+} from '../types';
 import { validateLinkSelection, validateMediaSelection } from './media';
 import type { SyncPayload } from './sync';
-import { MAX_MEDIA_KEY_LENGTH } from './queue';
+import { MAX_MEDIA_KEY_LENGTH, mediaKey } from './queue';
 
 export type SyncAction = SyncPayload['action'];
 
@@ -55,6 +62,7 @@ export interface RoomEventPayloads {
   'media-state': MediaStatePayload;
   'queue-state': WatchQueueState;
   'queue-advance': QueueAdvancePayload;
+  'history-item': WatchHistoryItem;
   mode: { mode: Mode };
   media: MediaSelection;
   link: LinkSelection;
@@ -77,6 +85,7 @@ export const ROOM_EVENT_KINDS: RoomEventKind[] = [
   'media-state',
   'queue-state',
   'queue-advance',
+  'history-item',
   'mode',
   'media',
   'link',
@@ -93,6 +102,7 @@ export const ORDERED_EVENT_KINDS: ReadonlySet<RoomEventKind> = new Set<RoomEvent
   'media-state',
   'queue-state',
   'queue-advance',
+  'history-item',
   'mode',
   'media',
   'link',
@@ -259,6 +269,24 @@ function validateQueueState(value: unknown): WatchQueueState | null {
   };
 }
 
+function validateHistoryItem(value: unknown): WatchHistoryItem | null {
+  if (!isRecord(value)) return null;
+  if (
+    typeof value.mediaKey !== 'string' ||
+    value.mediaKey.length === 0 ||
+    value.mediaKey.length > MAX_MEDIA_KEY_LENGTH
+  ) {
+    return null;
+  }
+  const media = validateMediaSelection(value.media);
+  if (!media || mediaKey(media) !== value.mediaKey) return null;
+  if (!isFiniteNumber(value.watchedAt) || value.watchedAt <= 0) return null;
+  if (typeof value.watchedByName !== 'string') return null;
+  const watchedByName = value.watchedByName.replace(/\s+/g, ' ').trim();
+  if (!watchedByName || watchedByName.length > 32) return null;
+  return { mediaKey: value.mediaKey, media, watchedAt: value.watchedAt, watchedByName };
+}
+
 function validateQueueAdvancePayload(value: unknown): QueueAdvancePayload | null {
   if (!isRecord(value)) return null;
   if (typeof value.fromKey !== 'string' || value.fromKey.length > MAX_MEDIA_KEY_LENGTH) return null;
@@ -314,6 +342,8 @@ function validatePayload(kind: RoomEventKind, value: unknown): unknown | null {
       return validateQueueState(value);
     case 'queue-advance':
       return validateQueueAdvancePayload(value);
+    case 'history-item':
+      return validateHistoryItem(value);
     case 'mode':
       return isMode(value.mode) ? { mode: value.mode } : null;
     case 'media':

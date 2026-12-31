@@ -8,6 +8,7 @@ import type {
   PresencePayload,
   QueueItem,
   RoomAccess,
+  WatchHistoryItem,
   WatchQueueState,
 } from '../types';
 import { EventGate } from '../lib/events';
@@ -35,8 +36,10 @@ import {
   removeQueueItem,
   toggleSkipVote,
 } from '../lib/queue';
+import { mergeHistoryLists } from '../lib/history';
 import { getSupabase } from '../lib/supabase';
 import { RoomChannel, type RealtimeStatus } from '../services/RoomChannel';
+import { listWatchHistory, recordWatchHistory } from '../services/watchHistory';
 import { usePeerMedia } from './usePeerMedia';
 import { useVoiceChat } from './useVoiceChat';
 
@@ -99,11 +102,14 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
   const [syncRequest, setSyncRequest] = useState<IncomingSyncRequest | null>(null);
   const [remoteVoice, setRemoteVoice] = useState<{ active: boolean; muted: boolean }>({ active: false, muted: false });
   const [queueState, setQueueState] = useState<WatchQueueState>(() => emptyQueueState(userId));
+  const [history, setHistory] = useState<WatchHistoryItem[]>([]);
 
   const modeRef = useRef<Mode>('watch');
   const mediaRef = useRef<MediaSelection | null>(null);
   const linkRef = useRef<LinkSelection | null>(null);
   const queueRef = useRef<WatchQueueState>(queueState);
+  const historyRef = useRef<WatchHistoryItem[]>([]);
+  const lastRecordedHistoryKeyRef = useRef<string | null>(null);
   const autoPlayRef = useRef<{ key: string } | null>(null);
   const lastAutoAdvanceKeyRef = useRef<string | null>(null);
   const presenceRef = useRef<PresencePayload[]>([]);
@@ -182,6 +188,7 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
     if (previousKey !== nextKey) {
       autoPlayRef.current = null;
       lastAutoAdvanceKeyRef.current = null;
+      lastRecordedHistoryKeyRef.current = null;
     }
   }
 
@@ -205,6 +212,20 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
     const merged = mergeQueueState(queueRef.current, incoming);
     if (merged === queueRef.current) return;
     setQueueLocal(merged);
+  }
+
+  function applyHistoryItems(items: WatchHistoryItem[]) {
+    if (items.length === 0) return;
+    const next = mergeHistoryLists(historyRef.current, items);
+    if (next === historyRef.current) return;
+    historyRef.current = next;
+    setHistory(next);
+  }
+
+  function clearHistoryLocal() {
+    if (historyRef.current.length === 0) return;
+    historyRef.current = [];
+    setHistory([]);
   }
 
   /**
@@ -298,6 +319,10 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
         applyRemoteAdvance(ev.payload);
         break;
       }
+      case 'history-item': {
+        applyHistoryItems([ev.payload]);
+        break;
+      }
       case 'mode': {
         applyModeLocal(ev.payload.mode);
         break;
@@ -351,6 +376,7 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
       case 'room-closed': {
         if (roomClosedRef.current) break;
         roomClosedRef.current = true;
+        clearHistoryLocal();
         onRoomClosedRef.current();
         break;
       }
@@ -430,6 +456,24 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
     // O canal é recriado apenas quando a identidade da sala/sessão muda.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [access.id, access.role, userId, displayName, supabase]);
+
+  // ── Histórico da sala: carrega o que já foi visto e acompanha em tempo real ─
+  useEffect(() => {
+    let cancelled = false;
+    void listWatchHistory(supabase, access.id)
+      .then((items) => {
+        if (cancelled) return;
+        applyHistoryItems(items);
+      })
+      .catch(() => {
+        // Sem a migração do histórico, a sala continua funcionando; os eventos
+        // em tempo real ainda mantêm a lista enquanto a sessão estiver aberta.
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [access.id, supabase]);
 
   // ── Presença: primeiro nome, estado de "parceiro sumiu" e limpeza de mídia ─
   useEffect(() => {
@@ -713,6 +757,38 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
 
   const isSenior = isSeniorTo(otherUser, userId, joinedAtRef.current);
 
+  // Registra o vídeo sincronizado quando ele começa a ser visto no modo Vídeo.
+  // Só o líder de sincronização grava, para não duplicar o registro entre os
+  // dois participantes; o item é replicado pelo canal em tempo real.
+  useEffect(() => {
+    if (mode !== 'watch' || !media || !isSenior) return;
+    const key = mediaKey(media);
+    if (!key || lastRecordedHistoryKeyRef.current === key) return;
+    lastRecordedHistoryKeyRef.current = key;
+
+    void (async () => {
+      try {
+        const saved = await recordWatchHistory(supabase, access.id, media, displayName);
+        if (saved) {
+          applyHistoryItems([saved]);
+          void sendEventRef.current('history-item', saved);
+          return;
+        }
+      } catch {
+        // Sem persistência disponível: mantém o histórico local e em tempo real.
+      }
+      const fallback: WatchHistoryItem = {
+        mediaKey: key,
+        media,
+        watchedAt: Date.now(),
+        watchedByName: displayName,
+      };
+      applyHistoryItems([fallback]);
+      void sendEventRef.current('history-item', fallback);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, media, isSenior, access.id, supabase, displayName, userId]);
+
   let connection: ConnectionStatus;
   if (realtimeStatus === 'connected') {
     if (otherIsOnline) connection = 'connected';
@@ -746,6 +822,7 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
     isHost: access.role === 'host',
     isSyncLeader: isSenior,
     queue: queueState,
+    history,
     sendSync,
     requestSyncState,
     getClockOffsetMs,

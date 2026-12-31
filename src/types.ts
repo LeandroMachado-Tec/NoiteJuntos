@@ -56,6 +56,15 @@ export interface WatchQueueState {
   votesFor: string;
 }
 
+/** Vídeo sincronizado que começou a ser visto na sala (persistido no Supabase). */
+export interface WatchHistoryItem {
+  mediaKey: string;
+  media: MediaSelection;
+  /** Momento em que o vídeo começou a ser visto (epoch em milissegundos). */
+  watchedAt: number;
+  watchedByName: string;
+}
+
 export interface LinkSelection {
   provider: LinkProvider;
   providerId?: string;

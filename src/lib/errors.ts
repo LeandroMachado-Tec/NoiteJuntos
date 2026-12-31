@@ -20,7 +20,7 @@ export function messageForRoomError(code: RoomErrorCode): string {
     case 'ROOM_NOT_FOUND':
       return 'Convite inválido. Confira o código ou peça um novo link.';
     case 'INVALID_CODE':
-      return 'Código de convite inválido. Ele deve ter 24 caracteres.';
+      return 'Código de convite inválido. Ele deve ter 10 dígitos.';
     case 'NOT_AUTHENTICATED':
       return 'Sua sessão expirou. Recarregue a página para entrar novamente.';
     case 'NETWORK':

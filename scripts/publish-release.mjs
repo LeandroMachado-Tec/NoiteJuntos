@@ -272,7 +272,11 @@ async function main() {
     }
   }
 
-  const uploadUrl = `${String(release.upload_url).replace(/\{.*\}$/, '')}?name=${encodeURIComponent(assetName)}`;
+  // O GitHub troca espaços por pontos no nome do arquivo (name). O label mantém
+  // o nome bonito "NoiteJuntos <versão>.apk" na página da Release.
+  const uploadUrl =
+    `${String(release.upload_url).replace(/\{.*\}$/, '')}` +
+    `?name=${encodeURIComponent(assetName)}&label=${encodeURIComponent(assetName)}`;
   console.log(`\nEnviando ${assetName} (${(apkSize / (1024 * 1024)).toFixed(2)} MB)…`);
   const data = readFileSync(apkPath);
   const uploadResponse = await fetch(uploadUrl, {

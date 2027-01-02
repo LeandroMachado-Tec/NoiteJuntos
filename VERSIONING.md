@@ -25,12 +25,17 @@ Cada novo APK recebe uma nova versão no padrão:
   - `3.5.1` → `30501`
   - `3.5.9` → `30509`
   - `3.6` → `30600`
+- O APK gerado é copiado com o nome **`NoiteJuntos <versão>.apk`** na pasta
+  `android/app/build/outputs/apk-nomeado/` (ex.: `NoiteJuntos 3.5.1.apk`). A task
+  `exportDebugApk` do Gradle faz essa cópia automaticamente ao rodar
+  `assembleDebug`.
 
 ## Histórico
 
-| Versão | versionCode |
-| --- | --- |
-| 3.2 | 302 |
-| 3.3 | 303 |
-| 3.4 | 304 |
-| 3.5 | 30500 |
+| Versão | versionCode | APK |
+| --- | --- | --- |
+| 3.2 | 302 | app-debug.apk |
+| 3.3 | 303 | app-debug.apk |
+| 3.4 | 304 | app-debug.apk |
+| 3.5 | 30500 | app-debug.apk |
+| 3.5.1 | 30501 | NoiteJuntos 3.5.1.apk |

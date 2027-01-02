@@ -72,9 +72,28 @@ export class RoomChannel {
     private readonly client: SupabaseClient,
     private readonly roomId: string,
     private readonly selfId: string,
-    private readonly presence: Omit<PresencePayload, 'onlineAt'>,
+    private presence: Omit<PresencePayload, 'onlineAt'>,
     private readonly callbacks: RoomChannelCallbacks,
   ) {}
+
+  /**
+   * Atualiza o nome exibido na presença sem recriar o canal (nem derrubar a
+   * sessão). Se o canal ainda não estiver conectado, o novo nome já vale no
+   * próximo `track`.
+   */
+  updatePresenceName(name: string): void {
+    const clean = name.trim().slice(0, 24);
+    if (!clean || clean === this.presence.name) return;
+    this.presence = { ...this.presence, name: clean };
+    const channel = this.channel;
+    if (!channel || this.currentStatus !== 'connected') return;
+    void channel
+      .track({ ...this.presence, onlineAt: Date.now() })
+      .then(() => {
+        if (this.channel === channel && !this.disposed) this.emitPresence();
+      })
+      .catch(() => undefined);
+  }
 
   start(): void {
     if (!this.disposed) return;

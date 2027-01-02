@@ -88,6 +88,8 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
   const supabase = useMemo(() => getSupabase(), []);
   const joinedAtRef = useRef(Date.now());
   const senderSessionRef = useRef(crypto.randomUUID());
+  const displayNameRef = useRef(displayName);
+  displayNameRef.current = displayName;
 
   const [mode, setModeState] = useState<Mode>('watch');
   const [media, setMediaState] = useState<MediaSelection | null>(null);
@@ -405,7 +407,7 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
       userId,
       {
         userId,
-        name: displayName,
+        name: displayNameRef.current,
         role: access.role,
         joinedAt: joinedAtRef.current,
         sessionId: senderSessionRef.current,
@@ -454,8 +456,14 @@ export function useRoomSession({ access, userId, displayName, onRoomClosed }: Us
       channel.dispose();
     };
     // O canal é recriado apenas quando a identidade da sala/sessão muda.
+    // O nome é atualizado à parte (updatePresenceName) para não derrubar a sessão.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [access.id, access.role, userId, displayName, supabase]);
+  }, [access.id, access.role, userId, supabase]);
+
+  // Atualiza o nome exibido para a outra pessoa sem recriar o canal.
+  useEffect(() => {
+    channelRef.current?.updatePresenceName(displayName);
+  }, [displayName]);
 
   // ── Histórico da sala: carrega o que já foi visto e acompanha em tempo real ─
   useEffect(() => {

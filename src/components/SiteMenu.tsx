@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { ChevronDown, Info, ListVideo, Menu, Moon, Sun, X } from 'lucide-react';
+import { ChevronDown, Info, ListVideo, Menu, Moon, SlidersHorizontal, Sun, X } from 'lucide-react';
 import { useTheme } from '../hooks/useTheme';
+import { SettingsModal } from './SettingsModal';
 
 const PANEL_ID = 'site-menu-panel';
 
 export function SiteMenu() {
   const [open, setOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const { theme, setTheme } = useTheme();
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const location = useLocation();
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -123,8 +126,27 @@ export function SiteMenu() {
               <small>YouTube, Vimeo, mídia direta e mais</small>
             </span>
           </NavLink>
+
+          <button
+            type="button"
+            className="site-menu__item"
+            onClick={() => {
+              setOpen(false);
+              setSettingsOpen(true);
+            }}
+          >
+            <span className="site-menu__item-icon" aria-hidden="true">
+              <SlidersHorizontal size={18} />
+            </span>
+            <span className="site-menu__item-text">
+              <strong>Ajustes</strong>
+              <small>Acessibilidade e seu nome</small>
+            </span>
+          </button>
         </nav>
       </div>
+
+      {settingsOpen && <SettingsModal onClose={closeSettings} />}
     </div>
   );
 }

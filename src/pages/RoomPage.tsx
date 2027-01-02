@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import type { RoomAccess } from '../types';
 import { appEnv } from '../lib/env';
-import { normalizeInviteCode, sanitizeDisplayName } from '../lib/format';
+import { normalizeInviteCode } from '../lib/format';
+import { useStoredDisplayName } from '../lib/settings';
 import { getSupabase } from '../lib/supabase';
 import { ensureAnonymousSession } from '../services/auth';
 import { joinRoom, RoomAccessError } from '../services/rooms';
@@ -24,25 +25,10 @@ import { OpenInAppGate, canOpenInAndroidApp } from '../components/OpenInAppGate'
 
 type LoadState =
   | { phase: 'loading' }
-  | { phase: 'ready'; access: RoomAccess; userId: string; displayName: string }
+  | { phase: 'ready'; access: RoomAccess; userId: string }
   | { phase: 'error'; message: string; code: string };
 
 type EndedReason = 'closed-by-host' | 'expired';
-
-const NAME_STORAGE_KEY = 'noitejuntos:nome';
-
-function resolveDisplayName(role: RoomAccess['role']): string {
-  try {
-    const stored = window.localStorage.getItem(NAME_STORAGE_KEY);
-    if (stored) {
-      const clean = sanitizeDisplayName(stored);
-      if (clean) return clean;
-    }
-  } catch {
-    // armazenamento indisponível
-  }
-  return role === 'host' ? 'Anfitrião' : 'Convidado';
-}
 
 function isRetryable(code: string): boolean {
   return ['NETWORK', 'UNKNOWN', 'NOT_AUTHENTICATED', 'ROOM_FULL'].includes(code);
@@ -53,6 +39,7 @@ export function RoomPage() {
   const navigate = useNavigate();
   const rawCode = params.code ?? '';
   const code = normalizeInviteCode(rawCode);
+  const storedName = useStoredDisplayName();
 
   const [load, setLoad] = useState<LoadState>({ phase: 'loading' });
   const [ended, setEnded] = useState<EndedReason | null>(null);
@@ -106,7 +93,6 @@ export function RoomPage() {
           phase: 'ready',
           access,
           userId: user.id,
-          displayName: resolveDisplayName(access.role),
         });
       } catch (error) {
         if (cancelled) return;
@@ -272,12 +258,14 @@ export function RoomPage() {
     );
   }
 
+  const displayName = storedName || (load.access.role === 'host' ? 'Anfitrião' : 'Convidado');
+
   return (
     <RoomView
       key={load.access.id}
       access={load.access}
       userId={load.userId}
-      displayName={load.displayName}
+      displayName={displayName}
       onClosed={handleClosed}
       onLeft={handleLeft}
     />

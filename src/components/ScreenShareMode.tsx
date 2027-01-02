@@ -19,11 +19,14 @@ import {
   Volume2,
   VolumeX,
   Wifi,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type { RoomSession } from '../hooks/useRoomSession';
 import type { ConnectionPath, LocalShareState, RemoteShareState, SharePhase } from '../hooks/usePeerMedia';
 import { useControlsVisibility } from '../hooks/useControlsVisibility';
 import { useFullscreen } from '../hooks/useFullscreen';
+import { useVideoZoom } from '../hooks/useVideoZoom';
 import { isDisplayCaptureSupported } from '../lib/displayCapture';
 import { isNativeScreenCaptureAvailable } from '../lib/nativeScreenCapture';
 
@@ -84,6 +87,55 @@ function screenAudioSummary(hasAudio: boolean): string {
   return hasAudio ? 'Áudio da tela incluído' : 'Sem áudio da tela';
 }
 
+function ZoomControls({
+  visible,
+  percent,
+  onZoomIn,
+  onZoomOut,
+  onReset,
+}: {
+  visible: boolean;
+  percent: number;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onReset: () => void;
+}) {
+  if (!visible) return null;
+  return (
+    <div className="screen-zoom" role="group" aria-label="Zoom da transmissão em tela cheia">
+      <button
+        type="button"
+        className="icon-btn"
+        onClick={onZoomOut}
+        disabled={percent <= 100}
+        aria-label="Diminuir zoom"
+        title="Diminuir zoom"
+      >
+        <ZoomOut size={18} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="screen-zoom__value"
+        onClick={onReset}
+        aria-label={`Zoom ${percent}%. Voltar para 100%`}
+        title="Voltar para 100%"
+      >
+        {percent}%
+      </button>
+      <button
+        type="button"
+        className="icon-btn"
+        onClick={onZoomIn}
+        disabled={percent >= 400}
+        aria-label="Aumentar zoom"
+        title="Aumentar zoom"
+      >
+        <ZoomIn size={18} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 function LocalShareStage({
   session,
   localShare,
@@ -97,9 +149,11 @@ function LocalShareStage({
 }) {
   const previewRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const { peer } = session;
 
   const {
+    visible: localControlsVisible,
     locked: localControlsLocked,
     lockVisible: localLockVisible,
     show: showLocalControls,
@@ -108,6 +162,14 @@ function LocalShareStage({
 
   const { isFullscreen: localIsFullscreen, available: localFullscreenAvailable, toggle: toggleLocalFullscreen } =
     useFullscreen(stageRef);
+
+  const zoom = useVideoZoom({
+    containerRef: frameRef,
+    active: localIsFullscreen && !localControlsLocked,
+    fullscreen: localIsFullscreen,
+    resetKey: localShare.previewStream,
+    onInteract: showLocalControls,
+  });
 
   useEffect(() => {
     const video = previewRef.current;
@@ -132,15 +194,25 @@ function LocalShareStage({
         <PhaseBadge phase={localShare.phase} path={localShare.path} />
       </div>
 
-      <div className="player-frame player-frame--screen">
+      <div
+        ref={frameRef}
+        className="player-frame player-frame--screen"
+        onPointerDown={zoom.onPointerDown}
+        onPointerMove={zoom.onPointerMove}
+        onPointerUp={zoom.onPointerUp}
+        onPointerCancel={zoom.onPointerCancel}
+      >
         <video
           ref={previewRef}
-          className="player-media"
+          className={`player-media screen-zoom-media${zoom.gesturing ? ' is-gesturing' : ''}`}
+          style={zoom.mediaStyle}
           muted
           playsInline
           autoPlay
           aria-label="Prévia local da sua tela (sem áudio)"
-          onDoubleClick={() => void toggleLocalFullscreen()}
+          onDoubleClick={() => {
+            if (!localIsFullscreen) void toggleLocalFullscreen();
+          }}
         />
         <span className="frame-badge">Prévia local · sem áudio</span>
         {localShare.phase === 'connecting' && (
@@ -204,6 +276,14 @@ function LocalShareStage({
         </button>
       )}
 
+      <ZoomControls
+        visible={localIsFullscreen && !localControlsLocked && localControlsVisible}
+        percent={zoom.percent}
+        onZoomIn={zoom.zoomIn}
+        onZoomOut={zoom.zoomOut}
+        onReset={zoom.reset}
+      />
+
       {!localControlsLocked && (
         <div className="button-row screen-actions">
           <button type="button" className="btn btn--secondary" onClick={() => peer.stopScreenShare()}>
@@ -245,7 +325,8 @@ function LocalShareStage({
       <p className="hint-line">
         <Info size={16} aria-hidden="true" />
         Sua prévia local fica muda para evitar eco. {partnerName || 'A outra pessoa'} ouve o áudio da tela e do
-        microfone combinados em uma única faixa; o volume é ajustado do lado de lá.
+        microfone combinados em uma única faixa; o volume é ajustado do lado de lá. Em tela cheia, com o cadeado
+        aberto, use pinça ou toque duplo para dar zoom.
       </p>
     </div>
   );
@@ -264,6 +345,7 @@ function RemoteShareStage({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
   const [volume, setVolume] = useState(readVolume);
   const [muted, setMuted] = useState(readMuted);
   const [audioBlocked, setAudioBlocked] = useState(false);
@@ -282,6 +364,14 @@ function RemoteShareStage({
     available: remoteFullscreenAvailable,
     toggle: toggleRemoteFullscreen,
   } = useFullscreen(stageRef);
+
+  const zoom = useVideoZoom({
+    containerRef: frameRef,
+    active: remoteIsFullscreen && !remoteControlsLocked,
+    fullscreen: remoteIsFullscreen,
+    resetKey: remoteShare.stream,
+    onInteract: showRemoteControls,
+  });
 
   useEffect(() => {
     try {
@@ -348,15 +438,25 @@ function RemoteShareStage({
         <PhaseBadge phase={remoteShare.phase} path={remoteShare.path} />
       </div>
 
-      <div className="player-frame player-frame--screen">
+      <div
+        ref={frameRef}
+        className="player-frame player-frame--screen"
+        onPointerDown={zoom.onPointerDown}
+        onPointerMove={zoom.onPointerMove}
+        onPointerUp={zoom.onPointerUp}
+        onPointerCancel={zoom.onPointerCancel}
+      >
         <video
           ref={videoRef}
-          className="player-media"
+          className={`player-media screen-zoom-media${zoom.gesturing ? ' is-gesturing' : ''}`}
+          style={zoom.mediaStyle}
           playsInline
           autoPlay
           controls={false}
           aria-label={`Tela compartilhada por ${partnerName || 'outra pessoa'}`}
-          onDoubleClick={() => void toggleRemoteFullscreen()}
+          onDoubleClick={() => {
+            if (!remoteIsFullscreen) void toggleRemoteFullscreen();
+          }}
         />
 
         {(remoteShare.phase === 'connecting' || remoteShare.phase === 'reconnecting' || !remoteShare.stream) &&
@@ -453,6 +553,14 @@ function RemoteShareStage({
         </button>
       )}
 
+      <ZoomControls
+        visible={remoteIsFullscreen && !remoteControlsLocked && remoteControlsVisible}
+        percent={zoom.percent}
+        onZoomIn={zoom.zoomIn}
+        onZoomOut={zoom.zoomOut}
+        onReset={zoom.reset}
+      />
+
       {!remoteControlsLocked && (
         <div className="screen-audio" aria-label="Controles de áudio recebido" style={{ display: remoteIsFullscreen ? (remoteControlsVisible ? 'flex' : 'none') : 'flex' }}>
           <button
@@ -529,7 +637,7 @@ function RemoteShareStage({
         <p className="hint-line">
           <Volume2 size={16} aria-hidden="true" />
           Se o som não estiver saindo, toque no botão de volume acima ou em “Ativar som”. O volume é ajustado apenas
-          no seu dispositivo.
+          no seu dispositivo. Em tela cheia, com o cadeado aberto, use pinça ou toque duplo para dar zoom.
         </p>
       )}
     </div>

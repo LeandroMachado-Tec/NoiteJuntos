@@ -4,6 +4,7 @@ import { AboutPage } from './pages/AboutPage';
 import { CompatibleLinksPage } from './pages/CompatibleLinksPage';
 import { HomePage } from './pages/HomePage';
 import { RoomPage } from './pages/RoomPage';
+import { ColorBlindFilters } from './components/ColorBlindFilters';
 import { listenForInviteLinks } from './lib/deepLinks';
 
 function ScrollToTop() {
@@ -46,6 +47,7 @@ function DeepLinkHandler() {
 export default function App() {
   return (
     <HashRouter>
+      <ColorBlindFilters />
       <ScrollToTop />
       <DeepLinkHandler />
       <Routes>

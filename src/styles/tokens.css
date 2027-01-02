@@ -138,7 +138,7 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   font-family: var(--font-ui);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.55;
   color: var(--text);
   background-color: var(--bg);
@@ -313,4 +313,140 @@ ol {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/* ==========================================================================
+   Ajustes de acessibilidade (aplicados por src/lib/settings.ts em <html>)
+   ========================================================================== */
+
+:root[data-contrast='high'] {
+  --text: #ffffff;
+  --text-soft: #f3f4fb;
+  --text-muted: #d6daf0;
+  --text-faint: #b9c0e0;
+  --border: rgba(255, 255, 255, 0.32);
+  --border-strong: rgba(255, 255, 255, 0.6);
+  --surface: #11162f;
+  --surface-solid: #11162f;
+  --surface-2: #1a2147;
+  --surface-3: #27315f;
+  --surface-inset: #0a0e22;
+  --accent: #ffd48a;
+  --accent-strong: #ffb266;
+  --focus: #ffe9b0;
+  --ok: #a6f4c2;
+  --warn: #ffe08f;
+  --danger: #ffb4b4;
+  --info: #b9dbff;
+}
+
+:root[data-theme='light'][data-contrast='high'] {
+  --text: #000000;
+  --text-soft: #14121f;
+  --text-muted: #2b2838;
+  --text-faint: #3b374b;
+  --border: rgba(0, 0, 0, 0.42);
+  --border-strong: rgba(0, 0, 0, 0.78);
+  --surface: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-2: #ffffff;
+  --surface-3: #f0f0f0;
+  --surface-inset: #ffffff;
+  --accent: #6b2b00;
+  --accent-strong: #4f1f00;
+  --on-accent: #ffffff;
+  --focus: #000000;
+  --ok: #0b5a2a;
+  --warn: #5c3a00;
+  --danger: #7c0f0f;
+  --info: #0d3f7a;
+}
+
+:root[data-contrast='high'] .btn--primary,
+:root[data-contrast='high'] .btn--secondary,
+:root[data-contrast='high'] .btn--ghost {
+  border-width: 2px;
+}
+
+:root[data-underline-links='true'] a {
+  text-decoration: underline !important;
+  text-underline-offset: 3px;
+}
+
+:root[data-readable-font='true'] {
+  --font-ui: Verdana, Tahoma, 'DejaVu Sans', sans-serif;
+  --font-display: Verdana, Tahoma, 'DejaVu Sans', sans-serif;
+}
+
+:root[data-readable-spacing='true'] body {
+  letter-spacing: 0.015em;
+  word-spacing: 0.06em;
+}
+
+:root[data-readable-spacing='true'] :is(p, li, .hint-line, .callout, .field__help, .modal p, .chat-msg__text, .settings-toggle small) {
+  line-height: 1.8 !important;
+}
+
+:root[data-reduce-transparency='true'] {
+  --surface: #141934;
+  --surface-inset: #0b0f24;
+}
+
+:root[data-theme='light'][data-reduce-transparency='true'] {
+  --surface: #fffdf9;
+  --surface-inset: #f2eae0;
+}
+
+:root[data-reduce-transparency='true'] body {
+  background-image: none;
+}
+
+:root[data-reduce-transparency='true'] *,
+:root[data-reduce-transparency='true'] *::before,
+:root[data-reduce-transparency='true'] *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-reduce-transparency='true'] .modal-backdrop {
+  background: rgba(4, 6, 16, 0.9);
+}
+
+:root[data-theme='light'][data-reduce-transparency='true'] .modal-backdrop {
+  background: rgba(24, 18, 10, 0.55);
+}
+
+:root[data-large-focus='true'] :focus-visible {
+  outline-width: 5px;
+  outline-offset: 4px;
+}
+
+:root[data-reduce-motion='true'] *,
+:root[data-reduce-motion='true'] *::before,
+:root[data-reduce-motion='true'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+:root[data-reduce-motion='true'] {
+  scroll-behavior: auto;
+}
+
+/* Filtros de daltonismo (definidos em ColorBlindFilters.tsx). */
+:root[data-colorblind='protanopia'] {
+  filter: url(#nj-cb-protanopia);
+}
+
+:root[data-colorblind='deuteranopia'] {
+  filter: url(#nj-cb-deuteranopia);
+}
+
+:root[data-colorblind='tritanopia'] {
+  filter: url(#nj-cb-tritanopia);
+}
+
+:root[data-colorblind='achromatopsia'] {
+  filter: url(#nj-cb-achromatopsia);
 }

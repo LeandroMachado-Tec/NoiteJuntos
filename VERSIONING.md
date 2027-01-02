@@ -83,3 +83,4 @@ gerado e publicado localmente com o script `scripts/publish-release.mjs`:
 | 3.5 | 30500 | app-debug.apk |
 | 3.5.1 | 30501 | NoiteJuntos 3.5.1.apk |
 | 3.5.2 | 30502 | NoiteJuntos 3.5.2.apk |
+| 3.5.3 | 30503 | NoiteJuntos 3.5.3.apk |

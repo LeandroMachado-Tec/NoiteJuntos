@@ -1,7 +1,7 @@
 {
   "name": "noite-juntos",
   "private": true,
-  "version": "3.5.2",
+  "version": "3.5.3",
   "type": "module",
   "description": "Noite Juntos — um espaço privado para duas pessoas assistirem juntas à distância.",
   "scripts": {

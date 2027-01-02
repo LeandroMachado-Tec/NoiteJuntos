@@ -45,10 +45,10 @@ export function ReleaseHighlights() {
       <div className="section-title">
         <span className="eyebrow eyebrow--small">
           <Sparkles size={13} aria-hidden="true" />
-          Novidades da versão {APP_VERSION}
+          Versão atual {APP_VERSION}
         </span>
         <h2 id={titleId}>O que chegou de novo</h2>
-        <p>Resumo simples das melhorias desta versão, no site e no app Android.</p>
+        <p>Resumo simples dos recursos e melhorias desta versão, no site e no app Android.</p>
       </div>
 
       <div className="info-grid info-grid--2">

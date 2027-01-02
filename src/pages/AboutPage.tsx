@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import {
+  Accessibility,
   ArrowRight,
   Clock,
   Link2,
@@ -7,12 +8,14 @@ import {
   Lock,
   MessageCircle,
   MonitorUp,
+  RefreshCw,
   Server,
   ShieldCheck,
   Sparkles,
   Tv,
   Users,
 } from 'lucide-react';
+import { ReleaseHighlights } from '../components/ReleaseHighlights';
 import { SiteFooter } from '../components/SiteFooter';
 import { SiteHeader } from '../components/SiteHeader';
 
@@ -20,13 +23,13 @@ const MODES = [
   {
     icon: Tv,
     title: 'Vídeo sincronizado',
-    text: 'Play, pausa, avanço e volume em sincronia para YouTube, Vimeo e arquivos de mídia diretos. Dá para montar uma fila e colocar mais vídeos na sequência.',
+    text: 'Play, pausa, avanço e velocidade em sincronia para YouTube, Vimeo e arquivos de mídia diretos. Dá para montar uma fila, votar para pular e rever o histórico da sala. No YouTube, qualidade e legendas são escolhidas só no seu dispositivo.',
     tone: 'amber',
   },
   {
     icon: MonitorUp,
     title: 'Compartilhar tela',
-    text: 'Uma pessoa transmite a aba, a janela ou a tela inteira ao vivo por WebRTC, com áudio da tela e microfone opcionais. Funciona para qualquer conteúdo que vocês tenham direito de assistir.',
+    text: 'Uma pessoa transmite a aba, a janela ou a tela inteira ao vivo por WebRTC, com áudio da tela e microfone opcionais. No app Android, a captura é nativa e inclui o áudio do sistema. Em tela cheia, com o cadeado aberto, há zoom de 100% a 400%.',
     tone: 'violet',
   },
   {
@@ -41,12 +44,12 @@ const PRINCIPLES = [
   {
     icon: Lock,
     title: 'Privacidade em primeiro lugar',
-    text: 'A sala é privada, tem no máximo duas pessoas e usa um convite numérico de 10 dígitos que expira em 12 horas. Não é preciso criar conta: cada pessoa recebe uma sessão anônima.',
+    text: 'A sala é privada, tem no máximo duas pessoas e usa um convite numérico de 10 dígitos que expira em 12 horas. Não é preciso criar conta: cada pessoa recebe uma sessão anônima. Os Ajustes ficam salvos somente no seu dispositivo.',
   },
   {
     icon: Server,
     title: 'A mídia não passa por um servidor nosso',
-    text: 'O Supabase Realtime transporta apenas presença, sinalização e eventos pequenos. Vídeo, tela e áudio viajam direto de um navegador ao outro (ou por um TURN que você configurar).',
+    text: 'O Supabase Realtime transporta apenas presença, sinalização e eventos pequenos. Vídeo, tela e áudio viajam direto de um dispositivo ao outro (ou por um TURN que você configurar), tanto no navegador quanto no app Android.',
   },
   {
     icon: ShieldCheck,
@@ -56,7 +59,17 @@ const PRINCIPLES = [
   {
     icon: Sparkles,
     title: 'Leve e direto no navegador',
-    text: 'É um site estático, sem instalar nada. O chat, a fila e o histórico ficam na sala e somem quando ela é encerrada ou expira.',
+    text: 'O site é estático e funciona sem instalar nada. O chat, a fila e o histórico ficam na sala e somem quando ela é encerrada ou expira. Quem preferir pode usar o app opcional para Android.',
+  },
+  {
+    icon: Accessibility,
+    title: 'Acessibilidade e nome do seu jeito',
+    text: 'O menu Ajustes reúne tamanho do texto de 100% a 200%, alto contraste, menos animações e transparência, links sublinhados, fonte e espaçamento de leitura fácil, filtro de cores para daltonismo e foco de teclado reforçado. Também dá para trocar o nome exibido na sala.',
+  },
+  {
+    icon: RefreshCw,
+    title: 'App Android atualizado pelo GitHub',
+    text: 'Cada versão do APK é publicada nas Releases do GitHub com o número dela e um resumo das novidades. No app Android, basta abrir: ele verifica se há versão nova, baixa o APK e abre a instalação com a sua confirmação.',
   },
 ];
 
@@ -78,8 +91,8 @@ export function AboutPage() {
           </h1>
           <p>
             O Noite Juntos é um cantinho privado na internet para duas pessoas assistirem juntas, cada uma na sua
-            casa. Sem instalar aplicativo, sem cadastro e sem complicação: você cria a sala, manda o convite e
-            combina o que vão ver.
+            casa. Funciona direto no navegador, sem cadastro e sem complicação: você cria a sala, manda o convite
+            e combina o que vão ver. No Android, há também um app opcional com atualização pelo GitHub.
           </p>
         </section>
 
@@ -103,7 +116,7 @@ export function AboutPage() {
               <MessageCircle size={20} />
             </span>
             <h2>Tudo na mesma sala</h2>
-            <p>Vídeo sincronizado, compartilhamento de tela, escolha de link, fila, histórico e chat em um só lugar.</p>
+            <p>Vídeo sincronizado, compartilhamento de tela, escolha de link, fila, histórico, chat, zoom em tela cheia e Ajustes de acessibilidade em um só lugar.</p>
           </article>
         </section>
 
@@ -138,6 +151,8 @@ export function AboutPage() {
             <Link to="/links-compativeis">Veja a lista de links compatíveis</Link>.
           </p>
         </section>
+
+        <ReleaseHighlights />
 
         <section className="info-section" aria-labelledby="about-principles-title">
           <div className="section-title">

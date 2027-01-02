@@ -109,7 +109,7 @@ export function SiteMenu() {
             </span>
             <span className="site-menu__item-text">
               <strong>Sobre</strong>
-              <small>O que é o Noite Juntos</small>
+              <small>O que é, novidades e app Android</small>
             </span>
           </NavLink>
 
@@ -140,7 +140,7 @@ export function SiteMenu() {
             </span>
             <span className="site-menu__item-text">
               <strong>Ajustes</strong>
-              <small>Acessibilidade e seu nome</small>
+              <small>Acessibilidade, nome e atualizações</small>
             </span>
           </button>
         </nav>

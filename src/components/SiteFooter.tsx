@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Play } from 'lucide-react';
+import { APP_VERSION, RELEASES_URL } from '../lib/appMeta';
 
 export function SiteFooter() {
   return (
@@ -9,9 +10,12 @@ export function SiteFooter() {
         <Link to="/">Início</Link>
         <Link to="/sobre">Sobre</Link>
         <Link to="/links-compativeis">Links compatíveis</Link>
+        <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
+          Versões e APK
+        </a>
       </nav>
       <span>
-        Site estático para GitHub Pages · <Play size={12} aria-hidden="true" /> feito para assistir a dois
+        Site e app Android · versão {APP_VERSION} · <Play size={12} aria-hidden="true" /> feito para assistir a dois
       </span>
     </footer>
   );

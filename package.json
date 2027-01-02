@@ -1,7 +1,7 @@
 {
   "name": "noite-juntos",
   "private": true,
-  "version": "1.0.0",
+  "version": "3.5.2",
   "type": "module",
   "description": "Noite Juntos — um espaço privado para duas pessoas assistirem juntas à distância.",
   "scripts": {
@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "release:android": "node scripts/publish-release.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",

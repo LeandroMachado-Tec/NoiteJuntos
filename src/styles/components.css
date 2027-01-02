@@ -1375,6 +1375,207 @@
   border-top: 1px solid var(--border);
 }
 
+.settings-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.settings-version__badge {
+  display: inline-flex;
+  padding: 0.18rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.settings-update-status {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-soft);
+}
+
+.settings-update-status--available {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.settings-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.settings-update-actions .btn {
+  flex: 1 1 170px;
+  justify-content: center;
+}
+
+/* ── Aviso de atualização (Releases do GitHub) ───────────────────────────── */
+
+.update-backdrop {
+  padding: 0.85rem;
+  overflow-y: auto;
+}
+
+.update-modal {
+  max-width: 540px;
+  max-height: min(88vh, 880px);
+  max-height: min(88dvh, 880px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.update-modal__versions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.update-badge {
+  display: inline-flex;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid rgba(255, 191, 117, 0.36);
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.update-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 250px;
+  margin-top: 0.9rem;
+  padding: 0.8rem 0.9rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--text-soft);
+}
+
+.update-notes h3 {
+  margin: 0.25rem 0 0;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.update-notes h3:first-child {
+  margin-top: 0;
+}
+
+.update-notes p {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
+.update-notes__bullet {
+  position: relative;
+  padding-left: 0.95rem;
+}
+
+.update-notes__bullet::before {
+  content: '';
+  position: absolute;
+  top: 0.62em;
+  left: 0.15rem;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.update-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.9rem;
+}
+
+.update-progress__track {
+  height: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+}
+
+.update-progress__bar {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--accent), var(--accent-strong));
+  transition: width 0.18s ease;
+}
+
+.update-progress__label {
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.update-modal__ok {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--text-soft);
+}
+
+.update-modal__ok svg {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+  color: var(--ok);
+}
+
+.update-modal__help {
+  margin-top: 0.85rem;
+}
+
+.update-modal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+
+.update-modal__actions .btn {
+  flex: 1 1 160px;
+  justify-content: center;
+}
+
 @media (max-width: 480px) {
   .settings-modal__footer .btn {
     flex: 1 1 150px;

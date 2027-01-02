@@ -1,6 +1,20 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Accessibility, Check, RotateCcw, SlidersHorizontal, UserRound, X } from 'lucide-react';
+import {
+  Accessibility,
+  Check,
+  Download,
+  ExternalLink,
+  LoaderCircle,
+  RefreshCw,
+  RotateCcw,
+  SlidersHorizontal,
+  Smartphone,
+  UserRound,
+  X,
+} from 'lucide-react';
+import { LATEST_RELEASE_URL, RELEASES_URL } from '../lib/appMeta';
+import { useUpdate } from './UpdateProvider';
 import {
   COLOR_BLIND_FILTERS,
   MAX_FONT_SCALE,
@@ -65,6 +79,16 @@ const FOCUSABLE_SELECTOR = [
 
 export function SettingsModal({ onClose }: SettingsModalProps) {
   const { settings, update, reset } = useSettings();
+  const {
+    nativeAvailable,
+    currentVersion,
+    info: updateInfo,
+    checkState,
+    checking,
+    error: updateError,
+    checkForUpdate,
+    openReleasePage,
+  } = useUpdate();
   const storedName = useStoredDisplayName();
   const [name, setName] = useState(storedName);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -291,6 +315,81 @@ export function SettingsModal({ onClose }: SettingsModalProps) {
             Na tela cheia do compartilhamento de tela, com o cadeado aberto, use pinça, dois toques ou roda do
             mouse para dar zoom (100% a 400%).
           </p>
+        </section>
+
+        <section className="settings-section" aria-labelledby="settings-update-title">
+          <h3 id="settings-update-title">
+            <Smartphone size={16} aria-hidden="true" />
+            Aplicativo e atualizações
+          </h3>
+          <div className="settings-version">
+            <span className="settings-version__badge">Versão {currentVersion}</span>
+            <span>{nativeAvailable ? 'App Android instalado' : 'Site aberto no navegador'}</span>
+          </div>
+
+          {nativeAvailable ? (
+            <>
+              <p className="field__help">
+                O app verifica sozinho, ao abrir, se há uma versão nova publicada nas Releases do GitHub. O download
+                e a instalação só acontecem com a sua confirmação.
+              </p>
+              {checkState === 'latest' && (
+                <p className="settings-update-status" role="status">
+                  Você está usando a versão mais recente.
+                </p>
+              )}
+              {checkState === 'available' && updateInfo && (
+                <p className="settings-update-status settings-update-status--available" role="status">
+                  Nova versão {updateInfo.latestVersion} disponível.
+                </p>
+              )}
+              {checkState === 'error' && updateError && (
+                <p className="form-error" role="alert">
+                  {updateError}
+                </p>
+              )}
+              <div className="button-row settings-update-actions">
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => void checkForUpdate()}
+                  disabled={checking}
+                >
+                  {checking ? (
+                    <LoaderCircle className="spin" size={16} aria-hidden="true" />
+                  ) : (
+                    <RefreshCw size={16} aria-hidden="true" />
+                  )}
+                  {checking ? 'Verificando…' : 'Verificar atualização'}
+                </button>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => openReleasePage(RELEASES_URL)}>
+                  <ExternalLink size={16} aria-hidden="true" />
+                  Versões no GitHub
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="field__help">
+                Para assistir e compartilhar a tela pelo celular Android, instale o app pelas Releases do GitHub. No
+                app, as atualizações são baixadas e instaladas com a sua confirmação.
+              </p>
+              <div className="button-row settings-update-actions">
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  onClick={() => openReleasePage(LATEST_RELEASE_URL)}
+                >
+                  <Download size={16} aria-hidden="true" />
+                  Baixar app Android (APK)
+                </button>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => openReleasePage(RELEASES_URL)}>
+                  <ExternalLink size={16} aria-hidden="true" />
+                  Versões no GitHub
+                </button>
+              </div>
+            </>
+          )}
         </section>
 
         <div className="settings-modal__footer">

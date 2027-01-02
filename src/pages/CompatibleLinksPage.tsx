@@ -15,6 +15,7 @@ import {
   Tv,
   X,
 } from 'lucide-react';
+import { ReleaseHighlights } from '../components/ReleaseHighlights';
 import { SiteFooter } from '../components/SiteFooter';
 import { SiteHeader } from '../components/SiteHeader';
 
@@ -112,9 +113,10 @@ export function CompatibleLinksPage() {
             Links compatíveis com o <em>Vídeo sincronizado</em>
           </h1>
           <p>
-            YouTube, Vimeo e arquivos de mídia diretos tocam nos dois navegadores com play, pausa e avanço em
-            sincronia, entram na fila e aparecem no histórico da sala. Qualquer outro site pode ser compartilhado
-            como link para cada um abrir no próprio navegador.
+            YouTube, Vimeo e arquivos de mídia diretos tocam nos dois dispositivos com play, pausa, avanço e
+            velocidade em sincronia, entram na fila e aparecem no histórico da sala. Qualquer outro site pode ser
+            compartilhado como link para cada um abrir no próprio navegador. No app Android, os links de convite
+            abrem direto no app e o compartilhamento de tela inclui o áudio do sistema.
           </p>
         </section>
 
@@ -182,6 +184,10 @@ export function CompatibleLinksPage() {
             <ul className="check-list">
               <li>
                 <Check size={15} aria-hidden="true" /> Toca em vídeo sincronizado, entra na fila e no histórico.
+              </li>
+              <li>
+                <Check size={15} aria-hidden="true" /> O botão <strong>Opções do YouTube</strong> permite escolher
+                qualidade e legendas só no seu dispositivo; a velocidade de reprodução vale para os dois.
               </li>
               <li>
                 <X size={15} aria-hidden="true" /> Não toca se o dono bloquear incorporação, houver restrição de
@@ -300,7 +306,7 @@ export function CompatibleLinksPage() {
             <ul className="check-list">
               <li>
                 <Check size={15} aria-hidden="true" /> Cada pessoa abre no próprio navegador e entra com a própria
-                conta.
+                conta. No app Android, o botão <strong>Abrir link</strong> abre o site no navegador do celular.
               </li>
               <li>
                 <X size={15} aria-hidden="true" /> O app não controla nem sincroniza play, pausa ou avanço de players
@@ -362,8 +368,10 @@ export function CompatibleLinksPage() {
             <li>
               <Info size={16} aria-hidden="true" />
               <span>
-                <strong>Celulares:</strong> vídeo sincronizado e escolher link funcionam no navegador do celular;
-                compartilhar tela e principalmente o áudio da tela variam conforme o navegador e o sistema.
+                <strong>Celulares:</strong> no navegador do celular, vídeo sincronizado e escolher link funcionam,
+                mas compartilhar tela e áudio da tela variam conforme o navegador e o sistema. No app Android, o
+                compartilhamento de tela é nativo e inclui áudio do sistema e microfone opcionais; em tela cheia,
+                com o cadeado aberto, dá para dar zoom com pinça ou toque duplo.
               </span>
             </li>
           </ul>
@@ -395,8 +403,14 @@ export function CompatibleLinksPage() {
               Se o player avisar que o vídeo não pode ser incorporado ou se o arquivo direto falhar, tente outro
               link ou use <strong>Compartilhar tela</strong>.
             </li>
+            <li>
+              No app Android, os convites abrem direto no app e as atualizações são baixadas pelo GitHub com a sua
+              confirmação. O app mostra a versão instalada em <strong>Ajustes</strong>.
+            </li>
           </ol>
         </section>
+
+        <ReleaseHighlights />
 
         <section className="panel info-panel info-panel--cta" aria-labelledby="compat-cta-title">
           <div>

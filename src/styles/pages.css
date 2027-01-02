@@ -279,6 +279,30 @@
   color: var(--text-muted);
 }
 
+.release-highlights .section-title {
+  margin-bottom: 0.15rem;
+}
+
+.release-highlights .section-title .eyebrow {
+  margin-bottom: 0.35rem;
+}
+
+.release-highlights__actions {
+  margin-top: 1.15rem;
+}
+
+.release-highlights__actions .btn {
+  text-decoration: none;
+}
+
+.release-highlights__note {
+  margin-top: 0.65rem;
+  text-align: center;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
 .site-footer {
   display: flex;
   flex-direction: column;

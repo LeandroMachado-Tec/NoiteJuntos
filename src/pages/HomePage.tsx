@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Accessibility,
   ArrowRight,
   Link2,
   LoaderCircle,
@@ -9,11 +10,13 @@ import {
   MonitorUp,
   Plus,
   ShieldCheck,
+  Smartphone,
   Sparkles,
   Tv,
   Users,
 } from 'lucide-react';
 import { ConfigNotice } from '../components/ConfigNotice';
+import { ReleaseHighlights } from '../components/ReleaseHighlights';
 import { SiteFooter } from '../components/SiteFooter';
 import { SiteHeader } from '../components/SiteHeader';
 import { appEnv } from '../lib/env';
@@ -93,7 +96,8 @@ export function HomePage() {
           </h1>
           <p className="hero__lead">
             Assistam juntos, cada um na sua casa: vídeo sincronizado, compartilhamento de tela ou um link
-            escolhido a dois. Sem instalar nada, sem cadastro e com uma sala privada só de vocês.
+            escolhido a dois. Funciona direto no navegador, sem cadastro, com uma sala privada só de vocês — e
+            no Android tem app opcional que se atualiza pelo GitHub.
           </p>
           <ul className="hero__points" aria-label="Destaques">
             <li>
@@ -107,6 +111,14 @@ export function HomePage() {
             <li>
               <ShieldCheck size={16} aria-hidden="true" />
               Mídia ao vivo direto entre vocês (WebRTC)
+            </li>
+            <li>
+              <Smartphone size={16} aria-hidden="true" />
+              App Android opcional com atualização pelo GitHub
+            </li>
+            <li>
+              <Accessibility size={16} aria-hidden="true" />
+              Ajustes de acessibilidade e zoom em tela cheia
             </li>
           </ul>
         </section>
@@ -225,8 +237,9 @@ export function HomePage() {
               </span>
               <h3>Vídeo sincronizado</h3>
               <p>
-                Cada um reproduz o próprio vídeo, e play, pausa e avanço ficam em sincronia. Funciona com links
-                diretos de mídia, YouTube e Vimeo pelos players oficiais.
+                Cada um reproduz o próprio vídeo, e play, pausa, avanço e velocidade ficam em sincronia. Funciona
+                com YouTube, Vimeo e links diretos de mídia, com fila, histórico e votação para pular. No YouTube,
+                qualidade e legendas são escolhidas só no seu dispositivo.
               </p>
             </article>
             <article className="mode-card">
@@ -235,8 +248,9 @@ export function HomePage() {
               </span>
               <h3>Compartilhar tela</h3>
               <p>
-                Uma pessoa transmite a aba, a janela ou a tela inteira ao vivo, com áudio e microfone opcionais.
-                A mídia viaja direto entre os dispositivos por WebRTC.
+                Uma pessoa transmite a aba, a janela ou a tela inteira ao vivo, com áudio da tela e microfone
+                opcionais. No app Android a captura é nativa; em tela cheia, com o cadeado aberto, dá para dar zoom
+                com pinça ou toque duplo.
               </p>
             </article>
             <article className="mode-card">
@@ -245,12 +259,14 @@ export function HomePage() {
               </span>
               <h3>Escolher um link</h3>
               <p>
-                Combine um site e abram o link cada um no seu navegador. Em sites externos, o app avisa com
-                honestidade: não há como sincronizar o player deles.
+                Combine um vídeo ou um site e abram cada um no seu navegador. Links do YouTube, Vimeo e mídia
+                direta tocam no player sincronizado; os demais viram um cartão com o botão “Abrir link”.
               </p>
             </article>
           </div>
         </section>
+
+        <ReleaseHighlights />
 
         <section className="home-notes" aria-label="Privacidade, limites e chat">
           <article className="note-card">
@@ -260,9 +276,9 @@ export function HomePage() {
             <div>
               <h3>Privacidade em primeiro lugar</h3>
               <p>
-                O Supabase Realtime transporta apenas presença, sinalização e eventos pequenos. Vídeo, tela e
-                áudio nunca passam por um servidor nosso: vão direto de um navegador ao outro, ou por um TURN
-                que você configurar.
+                Só presença, sinalização e eventos pequenos passam pelo servidor da sala. Vídeo, tela e áudio
+                viajam direto de um dispositivo ao outro por WebRTC, inclusive no app Android — ou por um TURN,
+                se você configurar. Os Ajustes ficam salvos somente neste dispositivo.
               </p>
             </div>
           </article>
@@ -283,10 +299,11 @@ export function HomePage() {
               <MessageCircle size={19} />
             </span>
             <div>
-              <h3>Chat opcional</h3>
+              <h3>Chat e nome na sala</h3>
               <p>
                 Um chat de texto simples acompanha a sala para combinar volume, pausas e a próxima escolha. As
-                mensagens ficam só na sessão e não são salvas em banco.
+                mensagens ficam só na sessão e não são salvas em banco. Seu nome pode ser trocado em Ajustes e
+                passa a valer na hora.
               </p>
             </div>
           </article>

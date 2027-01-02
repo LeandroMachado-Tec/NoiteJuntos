@@ -1,8 +1,8 @@
 # Noite Juntos
 
-Um espaço privado para **duas pessoas assistirem juntas à distância**, cada uma no seu próprio dispositivo. O app é um frontend estático (React + TypeScript + Vite) que usa o Supabase Realtime apenas para presença, sinalização e eventos pequenos; a mídia ao vivo (tela e microfone) passa exclusivamente por WebRTC entre os dois navegadores.
+Um espaço privado para **duas pessoas assistirem juntas à distância**, cada uma no seu próprio dispositivo. O app é um frontend estático (React + TypeScript + Vite) que usa o Supabase Realtime apenas para presença, sinalização e eventos pequenos; a mídia ao vivo (tela e microfone) passa exclusivamente por WebRTC entre os dois dispositivos. No Android há também um app opcional (Capacitor + captura nativa de tela/áudio) publicado nas Releases do GitHub, com atualização pelo próprio app.
 
-> Interface 100% em português do Brasil, pensada primeiro para celular, com tema escuro por padrão e tema claro opcional. A barra superior fixa traz um menu à direita com o seletor de tema, a página **Sobre** (`#/sobre`) e a página **Links compatíveis** (`#/links-compativeis`).
+> Interface 100% em português do Brasil, pensada primeiro para celular, com tema escuro por padrão e tema claro opcional. A barra superior fixa traz um menu à direita com o seletor de tema, **Sobre** (`#/sobre`), **Links compatíveis** (`#/links-compativeis`) e **Ajustes** (acessibilidade, nome e atualizações). O APK é publicado nas [Releases do GitHub](https://github.com/LeandroMachado-Tec/NoiteJuntos/releases) com o número da versão e um resumo das novidades.
 
 ---
 
@@ -16,6 +16,7 @@ Um espaço privado para **duas pessoas assistirem juntas à distância**, cada u
 - [Variáveis de ambiente](#variáveis-de-ambiente)
 - [STUN e TURN](#stun-e-turn)
 - [Publicando no GitHub Pages](#publicando-no-github-pages)
+- [App Android e atualizações pelo GitHub](#app-android-e-atualizações-pelo-github)
 - [Scripts](#scripts)
 - [Testes](#testes)
 - [Estrutura de pastas](#estrutura-de-pastas)
@@ -275,6 +276,27 @@ Qualquer serviço que sirva arquivos estáticos funciona (Netlify, Cloudflare Pa
 
 ---
 
+## App Android e atualizações pelo GitHub
+
+O projeto nativo fica em `android/` **somente na máquina local** (a pasta está no `.gitignore` e não é enviada ao GitHub). O APK é compilado e publicado localmente nas Releases do repositório:
+
+1. Ajuste a versão em `android/app/build.gradle` e `package.json` seguindo o [`VERSIONING.md`](VERSIONING.md).
+2. Escreva um resumo público e simples em `releases/<versão>.md`.
+3. Faça commit e push na `main`.
+4. Rode `npm run release:android` (detalhes e opções em [`VERSIONING.md`](VERSIONING.md)).
+
+O script gera o site, sincroniza o Capacitor, compila o APK de release, cria a tag `v<versão>`, publica a Release **Noite Juntos <versão>** com o resumo e anexa o arquivo **`NoiteJuntos <versão>.apk`**. O token vem de `GITHUB_TOKEN`/`GH_TOKEN` ou da credencial do GitHub já salva pelo Git Credential Manager.
+
+No app Android:
+
+- Ao abrir (e pelo botão **Ajustes → Verificar atualização**), o app consulta a última Release pública do GitHub e compara a versão com a instalada.
+- Se houver uma versão mais nova com APK anexado, mostra as novidades e o botão **Atualizar agora**. O download é feito em segundo plano e o instalador do Android é aberto; o sistema sempre pede a confirmação do usuário.
+- O APK baixado é conferido (mesmo aplicativo e versão mais nova) antes de abrir o instalador.
+- O APK de release é assinado com a keystore configurada em `android/keystore.properties` ou, na falta dela, com a chave de debug — mantenha a mesma assinatura entre versões para que a atualização seja aceita por cima da instalação anterior.
+- A partir da 3.5.2 o verificador já vem no app; quem tiver uma versão anterior (como a 3.5.1) precisa instalar a 3.5.2 manualmente uma vez.
+
+---
+
 ## Scripts
 
 | Comando | O que faz |
@@ -285,6 +307,7 @@ Qualquer serviço que sirva arquivos estáticos funciona (Netlify, Cloudflare Pa
 | `npm test` | Roda os testes unitários uma vez (Vitest). |
 | `npm run test:watch` | Testes em modo watch. |
 | `npm run typecheck` | Checagem de tipos com TypeScript. |
+| `npm run release:android` | Compila o APK de release e publica a versão nas Releases do GitHub (ver `VERSIONING.md`). |
 
 ---
 
@@ -298,6 +321,9 @@ Os testes unitários cobrem a lógica crítica sem precisar de navegador nem de 
 - `src/lib/queue.test.ts` — fila de vídeos, votação de skip e avanço idempotente.
 - `src/lib/history.test.ts` — mescla, ordenação, deduplicação e limite do histórico de vídeos vistos.
 - `src/lib/format.test.ts` — normalização e formatação do convite numérico de 10 dígitos, incluindo a rejeição de códigos legados de 24 hex.
+- `src/lib/zoom.test.ts` — limites de zoom, deslocamento e porcentagem exibida na tela cheia.
+- `src/lib/settings.test.ts` — normalização das preferências de acessibilidade.
+- `src/lib/appMeta.test.ts` — comparação de versões e leitura das notas de versão públicas.
 
 ```bash
 npm test
@@ -313,6 +339,8 @@ npm test
 ├─ .github/workflows/deploy.yml # CI + deploy no GitHub Pages
 ├─ index.html
 ├─ public/                      # favicon e .nojekyll
+├─ releases/                    # resumos públicos de cada versão (usados nas Releases do GitHub)
+├─ scripts/publish-release.mjs  # build + publicação do APK nas Releases do GitHub
 ├─ supabase/schema.sql          # tabelas, RLS, RPCs e políticas do Realtime
 ├─ src/
 │  ├─ main.tsx / App.tsx        # entrada e rotas (HashRouter)
@@ -399,6 +427,7 @@ Proteções implementadas:
 - **Credenciais TURN estáticas** ficam visíveis no bundle; prefira credenciais temporárias.
 - **Sala de 2 pessoas** é um limite rígido do produto e do banco.
 - **Sem PWA/offline**: o app precisa de conexão para carregar e para o Realtime; a mídia local em Vídeo Sincronizado pode continuar tocando durante uma queda breve, mas o estado é retomado ao reconectar.
+- **Atualização do APK**: o app baixa a nova versão das Releases do GitHub, mas o Android sempre exige a confirmação do usuário para instalar (não há instalação silenciosa). É preciso manter a mesma assinatura do APK entre versões e o aparelho precisa permitir a instalação de apps dessa fonte quando o sistema pedir.
 
 ---
 

@@ -1,6 +1,18 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { configDefaults } from 'vitest/config';
+
+function readPackageVersion(): string {
+  try {
+    const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf-8')) as {
+      version?: string;
+    };
+    return pkg.version?.trim() || '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
 
 // `base: './'` gera caminhos relativos para os assets. Assim o mesmo build
 // funciona em https://usuario.github.io/ e em https://usuario.github.io/repo/.
@@ -11,6 +23,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     base,
+    define: {
+      __APP_VERSION__: JSON.stringify(readPackageVersion()),
+    },
     plugins: [react()],
     build: {
       target: 'es2022',

@@ -5,6 +5,7 @@ import { CompatibleLinksPage } from './pages/CompatibleLinksPage';
 import { HomePage } from './pages/HomePage';
 import { RoomPage } from './pages/RoomPage';
 import { ColorBlindFilters } from './components/ColorBlindFilters';
+import { UpdateProvider } from './components/UpdateProvider';
 import { listenForInviteLinks } from './lib/deepLinks';
 
 function ScrollToTop() {
@@ -46,17 +47,19 @@ function DeepLinkHandler() {
  */
 export default function App() {
   return (
-    <HashRouter>
-      <ColorBlindFilters />
-      <ScrollToTop />
-      <DeepLinkHandler />
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/sobre" element={<AboutPage />} />
-        <Route path="/links-compativeis" element={<CompatibleLinksPage />} />
-        <Route path="/sala/:code" element={<RoomPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </HashRouter>
+    <UpdateProvider>
+      <HashRouter>
+        <ColorBlindFilters />
+        <ScrollToTop />
+        <DeepLinkHandler />
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/sobre" element={<AboutPage />} />
+          <Route path="/links-compativeis" element={<CompatibleLinksPage />} />
+          <Route path="/sala/:code" element={<RoomPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </HashRouter>
+    </UpdateProvider>
   );
 }

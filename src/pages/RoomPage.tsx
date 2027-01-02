@@ -20,6 +20,7 @@ import { joinRoom, RoomAccessError } from '../services/rooms';
 import { friendlyAuthError } from '../lib/errors';
 import { RoomView } from '../components/RoomView';
 import { SiteHeader } from '../components/SiteHeader';
+import { OpenInAppGate, canOpenInAndroidApp } from '../components/OpenInAppGate';
 
 type LoadState =
   | { phase: 'loading' }
@@ -56,6 +57,10 @@ export function RoomPage() {
   const [load, setLoad] = useState<LoadState>({ phase: 'loading' });
   const [ended, setEnded] = useState<EndedReason | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // Código para o qual o usuário escolheu explicitamente continuar no navegador.
+  const [browserAllowedFor, setBrowserAllowedFor] = useState<string | null>(null);
+
+  const waitingAppChoice = Boolean(code) && canOpenInAndroidApp() && browserAllowedFor !== code;
 
   useEffect(() => {
     setEnded(null);
@@ -72,6 +77,11 @@ export function RoomPage() {
       });
       return;
     }
+
+    // No navegador Android, espera a escolha "abrir no app" x "continuar no
+    // navegador" antes de fazer join_room, para não ocupar a vaga da sala com
+    // uma sessão anônima diferente da que o app usaria.
+    if (waitingAppChoice) return;
 
     if (!appEnv.configured) {
       setLoad({
@@ -112,7 +122,7 @@ export function RoomPage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [code, attempt]);
+  }, [code, attempt, waitingAppChoice]);
 
   // Encerra a sessão local quando o convite expira.
   useEffect(() => {
@@ -138,6 +148,17 @@ export function RoomPage() {
   const retry = () => setAttempt((value) => value + 1);
 
   const header = <SiteHeader />;
+
+  if (waitingAppChoice && code) {
+    return (
+      <div className="page status-page">
+        {header}
+        <main className="status-main">
+          <OpenInAppGate code={code} onContinue={() => setBrowserAllowedFor(code)} />
+        </main>
+      </div>
+    );
+  }
 
   if (ended && load.phase === 'ready') {
     const hostClosed = ended === 'closed-by-host';

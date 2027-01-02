@@ -24,6 +24,8 @@ import type { RoomSession } from '../hooks/useRoomSession';
 import type { ConnectionPath, LocalShareState, RemoteShareState, SharePhase } from '../hooks/usePeerMedia';
 import { useControlsVisibility } from '../hooks/useControlsVisibility';
 import { useFullscreen } from '../hooks/useFullscreen';
+import { isDisplayCaptureSupported } from '../lib/displayCapture';
+import { isNativeScreenCaptureAvailable } from '../lib/nativeScreenCapture';
 
 interface ScreenShareModeProps {
   session: RoomSession;
@@ -539,8 +541,8 @@ export function ScreenShareMode({ session }: ScreenShareModeProps) {
   const { localShare, remoteShare } = peer;
   const partnerName = otherUser?.name ?? session.partnerName ?? '';
   const otherOnline = Boolean(otherUser);
-  const supported =
-    typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+  const supported = isDisplayCaptureSupported();
+  const nativeCapture = isNativeScreenCaptureAvailable();
   const realtimeConnected = session.realtimeStatus === 'connected';
 
   const localActive = localShare.active;
@@ -573,9 +575,11 @@ export function ScreenShareMode({ session }: ScreenShareModeProps) {
           </div>
           <h2>Compartilhar a tela</h2>
           <p>
-            Escolha uma aba, janela ou tela inteira para transmitir ao vivo para{' '}
-            {partnerName || 'a outra pessoa'}. A mídia vai preferencialmente direto entre os dispositivos; se a
-            rede bloquear a conexão direta, um servidor TURN configurado entra como fallback.
+            {nativeCapture
+              ? `Transmita a tela e o áudio do sistema ao vivo para ${partnerName || 'a outra pessoa'}. O Android vai pedir para confirmar a captura e mostrará uma notificação enquanto você compartilha; você pode trocar de app e continuar transmitindo.`
+              : `Escolha uma aba, janela ou tela inteira para transmitir ao vivo para ${
+                  partnerName || 'a outra pessoa'
+                }. A mídia vai preferencialmente direto entre os dispositivos; se a rede bloquear a conexão direta, um servidor TURN configurado entra como fallback.`}
           </p>
 
           {!supported && (
@@ -601,7 +605,11 @@ export function ScreenShareMode({ session }: ScreenShareModeProps) {
           {localShare.endedByBrowser && !localShare.error && (
             <div className="callout callout--info" role="status">
               <Info size={19} aria-hidden="true" />
-              <p>O compartilhamento anterior foi encerrado pelo controle do navegador.</p>
+              <p>
+                {nativeCapture
+                  ? 'O compartilhamento anterior foi encerrado pelo controle do sistema (notificação, barra de status ou pelo app em primeiro plano).'
+                  : 'O compartilhamento anterior foi encerrado pelo controle do navegador.'}
+              </p>
             </div>
           )}
 
@@ -625,7 +633,11 @@ export function ScreenShareMode({ session }: ScreenShareModeProps) {
                 ) : (
                   <MonitorUp size={19} aria-hidden="true" />
                 )}
-                {localShare.phase === 'starting' ? 'Aguardando você escolher a tela…' : 'Compartilhar minha tela'}
+                {localShare.phase === 'starting'
+                  ? nativeCapture
+                    ? 'Confirme a captura no aviso do Android…'
+                    : 'Aguardando você escolher a tela…'
+                  : 'Compartilhar minha tela'}
               </button>
             ) : (
               <>
@@ -651,8 +663,9 @@ export function ScreenShareMode({ session }: ScreenShareModeProps) {
           {supported && otherOnline && (
             <p className="hint-line">
               <ShieldCheck size={16} aria-hidden="true" />
-              O navegador só pede permissão de tela depois que você toca no botão. O microfone só é solicitado ao
-              ativar o microfone, e você pode escolher não incluir o áudio da tela.
+              {nativeCapture
+                ? 'A permissão de captura só é pedida depois que você toca no botão, e a notificação “Compartilhando sua tela” permite parar a qualquer momento. O microfone é ativado à parte, no botão de voz.'
+                : 'O navegador só pede permissão de tela depois que você toca no botão. O microfone só é solicitado ao ativar o microfone, e você pode escolher não incluir o áudio da tela.'}
             </p>
           )}
 
@@ -678,10 +691,9 @@ export function ScreenShareMode({ session }: ScreenShareModeProps) {
         <div>
           <strong>Compatibilidade</strong>
           <p>
-            Compartilhamento de tela e áudio varia conforme navegador e sistema. Em computadores, a captura de
-            tela funciona nos navegadores atuais; o áudio da aba ou do sistema só aparece quando o navegador
-            oferece essa opção. Em celulares, muitos navegadores não permitem compartilhar a tela ou capturar o
-            áudio do sistema. Se não funcionar, usem o modo Vídeo sincronizado ou o modo Escolher link.
+            {nativeCapture
+              ? 'No app Android, a tela é capturada pela projeção do sistema (Android 8+) e o áudio do sistema é incluído no Android 10+ quando o app reproduzido permite a captura — apps com proteção de conteúdo (ex.: alguns serviços de streaming) podem bloquear o som. Nesse caso, use o microfone (botão de voz) ou o modo Vídeo sincronizado.'
+              : 'Compartilhamento de tela e áudio varia conforme navegador e sistema. Em computadores, a captura de tela funciona nos navegadores atuais; o áudio da aba ou do sistema só aparece quando o navegador oferece essa opção. Em celulares, muitos navegadores não permitem compartilhar a tela ou capturar o áudio do sistema. Se não funcionar, usem o modo Vídeo sincronizado ou o modo Escolher link.'}
           </p>
         </div>
       </div>

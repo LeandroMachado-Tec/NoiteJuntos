@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { acquireDisplayStream, type DisplayCaptureResult } from '../lib/displayCapture';
+import {
+  acquireDisplayCapture,
+  isDisplayCaptureSupported,
+  type DisplayCaptureResult,
+} from '../lib/displayCapture';
 import type { MediaStatePayload, SignalPayload } from '../lib/events';
 import { mediaErrorMessage } from '../lib/errors';
 import { appEnv } from '../lib/env';
@@ -507,7 +511,7 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
     };
 
     try {
-      if (!navigator.mediaDevices?.getDisplayMedia) {
+      if (!isDisplayCaptureSupported()) {
         releasePrewarmedAudio();
         patchLocal({
           phase: 'idle',
@@ -526,11 +530,12 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
         return;
       }
 
-      // Tenta vídeo+áudio e degrada para vídeo simples ou só vídeo quando o
-      // navegador recusa os ajustes (Safari/Firefox não capturam áudio do sistema).
+      // No navegador tenta vídeo+áudio e degrada para vídeo simples ou só vídeo
+      // quando o navegador recusa os ajustes (Safari/Firefox não capturam áudio
+      // do sistema). No app Android usa a captura nativa (MediaProjection).
       let captured: DisplayCaptureResult;
       try {
-        captured = await acquireDisplayStream();
+        captured = await acquireDisplayCapture(prewarmedAudio ?? null);
       } catch (error) {
         releasePrewarmedAudio();
         if (mountedRef.current) patchLocal({ ...INITIAL_LOCAL, error: mediaErrorMessage(error) });
@@ -545,6 +550,16 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
         patchLocal({ phase: 'idle', error: 'Nenhuma tela foi selecionada.' });
         return;
       }
+      if (videoTrack.readyState === 'ended') {
+        // A captura foi encerrada pelo sistema antes de a oferta ser criada.
+        displayStream.getTracks().forEach((track) => track.stop());
+        releasePrewarmedAudio();
+        patchLocal({
+          ...INITIAL_LOCAL,
+          error: 'O compartilhamento de tela foi encerrado antes de começar. Tente novamente.',
+        });
+        return;
+      }
 
       if (remoteActiveRef.current) {
         displayStream.getTracks().forEach((track) => track.stop());
@@ -556,27 +571,23 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
         return;
       }
 
-      let mixer: ScreenAudioMixer | null = null;
       const warnings: string[] = [];
-      if (captured.audioUnavailable) {
+      const hasAudio = displayStream.getAudioTracks().length > 0;
+      if (!hasAudio) {
         warnings.push(
-          'Este navegador não permitiu incluir o áudio da tela; a tela será transmitida sem o áudio do sistema. O microfone continua disponível na barra de voz.',
-        );
-      }
-      try {
-        mixer = new ScreenAudioMixer(displayStream, prewarmedAudio ?? undefined);
-      } catch {
-        releasePrewarmedAudio();
-        mixer = null;
-        warnings.push(
-          'Não foi possível preparar o áudio da tela neste navegador. A tela será compartilhada sem o áudio do sistema.',
+          captured.audioWarning ??
+            'Este navegador não permitiu incluir o áudio da tela; a tela será transmitida sem o áudio do sistema. O microfone continua disponível na barra de voz.',
         );
       }
       const warning = warnings.length > 0 ? warnings.join(' ') : null;
 
-      const outgoingStream = mixer ? mixer.stream : new MediaStream(displayStream.getVideoTracks());
+      // O stream de captura já chega com vídeo (e, quando disponível, o áudio do
+      // sistema/da aba) em faixas separadas. Usá-lo diretamente garante que o
+      // áudio do sistema nunca seja descartado por uma falha ao criar o mixer de
+      // WebAudio; o microfone é enviado pelo seu próprio canal WebRTC (useVoiceChat).
+      const outgoingStream = hasAudio ? displayStream : new MediaStream(displayStream.getVideoTracks());
       const capture: LocalCapture = {
-        mixer,
+        mixer: null,
         displayStream,
         outgoingStream,
         sessionId: createId(),
@@ -595,7 +606,7 @@ export function usePeerMedia({ selfId, otherUserId, sendSignal, sendMediaState }
         phase: 'connecting',
         previewStream: displayStream,
         path: null,
-        hasDisplayAudio: mixer?.hasDisplayAudio ?? displayStream.getAudioTracks().length > 0,
+        hasDisplayAudio: hasAudio,
         error: null,
         warning,
         endedByBrowser: false,

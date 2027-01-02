@@ -1,13 +1,24 @@
+import { Capacitor } from '@capacitor/core';
+
 export const INVITE_CODE_LENGTH = 10;
 const INVITE_CODE_PATTERN = /^[0-9]{10}$/;
 
-/** Extrai um código de convite de um texto colado (código, link ou URL com hash). */
+/** Site público do Noite Juntos, usado nos convites copiados dentro do app. */
+const DEFAULT_PUBLIC_APP_URL = 'https://leandromachado-tec.github.io/NoiteJuntos/';
+
+export function getPublicAppUrl(): string {
+  const configured = import.meta.env.VITE_PUBLIC_APP_URL;
+  const base = typeof configured === 'string' && configured.trim() ? configured.trim() : DEFAULT_PUBLIC_APP_URL;
+  return base.replace(/\/+$/, '');
+}
+
+/** Extrai um código de convite de texto colado, link https, hash ou deep link do app. */
 export function normalizeInviteCode(input: string): string | null {
   let value = input.trim();
   if (!value) return null;
 
-  const hashMatch = value.match(/#\/sala\/([^/?#\s]+)/i);
-  if (hashMatch) value = hashMatch[1];
+  const routeMatch = value.match(/(?:^|[#/:])sala\/([^/?#\s]+)/i);
+  if (routeMatch) value = routeMatch[1];
 
   const cleaned = value.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
   return INVITE_CODE_PATTERN.test(cleaned) ? cleaned : null;
@@ -26,7 +37,18 @@ export function buildInviteUrl(code: string): string {
   const compact = normalizeInviteCode(code) ?? code;
   // O HashRouter mantém o convite no fragmento (#), então o código não é
   // enviado ao servidor que hospeda o site estático nem aparece em logs de HTTP.
+  // No app Android o WebView roda em http://localhost; fora dele o convite precisa
+  // apontar para o site público para funcionar em quem recebe.
+  if (Capacitor.isNativePlatform()) {
+    return `${getPublicAppUrl()}/#/sala/${compact}`;
+  }
   return `${window.location.origin}${window.location.pathname}#/sala/${compact}`;
+}
+
+/** Deep link com esquema próprio que abre o app Android direto na sala. */
+export function buildAppInviteUrl(code: string): string {
+  const compact = normalizeInviteCode(code) ?? code;
+  return `noitejuntos://sala/${compact}`;
 }
 
 export function sanitizeDisplayName(value: string): string {

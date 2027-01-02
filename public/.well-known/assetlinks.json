@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.noitejuntos.app",
+      "sha256_cert_fingerprints": [
+        "CB:5F:15:8D:88:8F:A3:45:53:9A:90:F5:80:C3:FB:DC:53:D8:1B:0B:F2:E9:20:48:69:21:95:88:47:80:1D:CE"
+      ]
+    }
+  }
+]

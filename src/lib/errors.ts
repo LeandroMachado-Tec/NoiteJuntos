@@ -75,6 +75,10 @@ export function micErrorMessage(error: unknown): string {
 
 export function mediaErrorMessage(error: unknown): string {
   const name = error instanceof Error ? error.name : '';
+  if (name === 'ScreenCaptureError') {
+    const message = error instanceof Error ? error.message.trim() : '';
+    return message || 'Não foi possível capturar a tela neste aparelho. Tente novamente.';
+  }
   switch (name) {
     case 'NotAllowedError':
     case 'SecurityError':

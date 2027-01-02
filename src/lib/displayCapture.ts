@@ -11,7 +11,12 @@
  * simples + áudio e (3) só vídeo. Erros de permissão/cancelamento nunca são
  * repetidos — só faz sentido tentar de novo quando o navegador recusou os
  * ajustes pedidos.
+ *
+ * No app Android (Capacitor) o WebView não tem `getDisplayMedia`; nesse caso
+ * usamos a captura nativa (MediaProjection + AudioPlaybackCapture) exposta por
+ * `nativeScreenCapture.ts`, que devolve um MediaStream comum.
  */
+import { acquireNativeDisplayStream, isNativeScreenCaptureAvailable } from './nativeScreenCapture';
 
 export interface DisplayCaptureAttempt {
   video: boolean | MediaTrackConstraints;
@@ -28,6 +33,8 @@ export interface DisplayCaptureResult {
   stream: MediaStream;
   /** true quando o navegador só permitiu capturar a tela sem o áudio dela. */
   audioUnavailable: boolean;
+  /** Aviso específico (ex.: Android sem áudio do sistema capturável). */
+  audioWarning?: string;
 }
 
 const RETRYABLE_DISPLAY_ERRORS = new Set([
@@ -46,6 +53,13 @@ export function shouldRetryDisplayCapture(error: unknown): boolean {
 
 export type GetDisplayMedia = (constraints?: DisplayMediaStreamOptions) => Promise<MediaStream>;
 
+/** Existe algum caminho de captura de tela neste dispositivo (nativo ou navegador)? */
+export function isDisplayCaptureSupported(): boolean {
+  if (isNativeScreenCaptureAvailable()) return true;
+  return typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+}
+
+/** Caminho do navegador: `navigator.mediaDevices.getDisplayMedia` com degradação. */
 export async function acquireDisplayStream(getDisplayMedia?: GetDisplayMedia): Promise<DisplayCaptureResult> {
   const request: GetDisplayMedia =
     getDisplayMedia ??
@@ -72,4 +86,21 @@ export async function acquireDisplayStream(getDisplayMedia?: GetDisplayMedia): P
     }
   }
   throw lastError;
+}
+
+/**
+ * Ponto de entrada usado pelo compartilhamento de tela: usa a captura nativa
+ * quando está no app Android e cai para o navegador no resto dos casos.
+ * `prewarmedAudio` é o AudioContext criado dentro do gesto do clique.
+ */
+export async function acquireDisplayCapture(prewarmedAudio?: AudioContext | null): Promise<DisplayCaptureResult> {
+  if (isNativeScreenCaptureAvailable()) {
+    const native = await acquireNativeDisplayStream(prewarmedAudio ?? null);
+    return {
+      stream: native.stream,
+      audioUnavailable: native.audioUnavailable,
+      ...(native.audioWarning ? { audioWarning: native.audioWarning } : {}),
+    };
+  }
+  return acquireDisplayStream();
 }

@@ -12,3 +12,20 @@ coverage
 .vscode/*
 !.vscode/extensions.json
 .idea
+
+# Android / Capacitor
+android/
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+android/app/src/main/assets/public
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/keystore.properties
+*.keystore
+*.jks
+android/app/src/main/res/mipmap*/*.png
+android/app/src/main/res/drawable*/*
+android/app/src/main/res/values-*/
+android/app/src/main/AndroidManifest.xml

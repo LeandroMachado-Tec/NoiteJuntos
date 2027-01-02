@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatInviteCode, normalizeInviteCode } from './format';
+import { buildAppInviteUrl, formatInviteCode, normalizeInviteCode } from './format';
 
 const LEGACY_CODE = '0123456789abcdef01234567';
 
@@ -14,6 +14,12 @@ describe('normalizeInviteCode', () => {
   it('extrai o código de um link completo do convite', () => {
     expect(normalizeInviteCode('https://exemplo.github.io/NoiteJuntos/#/sala/12345-67890')).toBe('1234567890');
     expect(normalizeInviteCode('https://exemplo.github.io/NoiteJuntos/#/sala/1234567890')).toBe('1234567890');
+  });
+
+  it('extrai o código de deep links do app e de rotas sem hash', () => {
+    expect(normalizeInviteCode('noitejuntos://sala/1234567890')).toBe('1234567890');
+    expect(normalizeInviteCode('noitejuntos://sala/12345-67890')).toBe('1234567890');
+    expect(normalizeInviteCode('https://exemplo.github.io/NoiteJuntos/sala/1234567890')).toBe('1234567890');
   });
 
   it('rejeita códigos legados de 24 hex', () => {
@@ -39,5 +45,12 @@ describe('formatInviteCode', () => {
     expect(formatInviteCode('1234567890')).toBe('12345-67890');
     expect(formatInviteCode('12345-67890')).toBe('12345-67890');
     expect(formatInviteCode('0000012345')).toBe('00000-12345');
+  });
+});
+
+describe('buildAppInviteUrl', () => {
+  it('monta o deep link do app com o código normalizado', () => {
+    expect(buildAppInviteUrl('12345-67890')).toBe('noitejuntos://sala/1234567890');
+    expect(buildAppInviteUrl('1234567890')).toBe('noitejuntos://sala/1234567890');
   });
 });
